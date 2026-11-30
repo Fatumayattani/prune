@@ -9,8 +9,31 @@ export type Shape = {
   readonly points: readonly Point2[]
 }
 
+type Bounds = {minX: number; minY: number; maxX: number; maxY: number}
+const boundsCache = new WeakMap<Shape, Bounds>()
+
+function bounds(shape: Shape): Bounds {
+  let b = boundsCache.get(shape)
+  if (!b) {
+    const xs = shape.points.map(p => p[0])
+    const ys = shape.points.map(p => p[1])
+    b = {
+      minX: Math.min(...xs),
+      minY: Math.min(...ys),
+      maxX: Math.max(...xs),
+      maxY: Math.max(...ys),
+    }
+    boundsCache.set(shape, b)
+  }
+  return b
+}
+
 /** Even-odd test: whether a point is inside a polygon (works for concave). */
 export function contains(shape: Shape, [x, y]: Point2): boolean {
+  const box = bounds(shape)
+  if (x < box.minX || x > box.maxX || y < box.minY || y > box.maxY) {
+    return false
+  }
   const pts = shape.points
   let inside = false
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -25,7 +48,7 @@ export function contains(shape: Shape, [x, y]: Point2): boolean {
   return inside
 }
 
-/** An ellipse as a polygon. Used as a placeholder until shapes are generated. */
+/** An ellipse as a polygon. Handy for tests. */
 export function ellipse(
   center: Point2,
   radiusX: number,

@@ -4,7 +4,7 @@
 import * as THREE from 'three'
 import {removedBranches} from '../tree/cut.ts'
 import type {LeafNode, TreeModel} from '../tree/model.ts'
-import {contains, type Shape} from './shape.ts'
+import {contains, type Point2, type Shape} from './shape.ts'
 
 /** Points lost for every cut over the target number of cuts. */
 export const OVER_TARGET_PENALTY = 5
@@ -31,19 +31,52 @@ export function leafCenter(leaf: LeafNode): THREE.Vector3 {
     .add(leaf.origin)
 }
 
+const centerCache = new WeakMap<TreeModel, Point2[]>()
+
+/** Front-view leaf centres for a tree, worked out once and reused. */
+export function leafCenters2d(model: TreeModel): readonly Point2[] {
+  let centers = centerCache.get(model)
+  if (!centers) {
+    centers = model.leaves.map(leaf => {
+      const c = leafCenter(leaf)
+      return [c.x, c.y] as const
+    })
+    centerCache.set(model, centers)
+  }
+  return centers
+}
+
 /** Indices of the remaining leaves that sit outside the shape. */
 export function leavesOutside(
   model: TreeModel,
   removed: ReadonlySet<number>,
   shape: Shape,
 ): Set<number> {
+  const centers = leafCenters2d(model)
   const outside = new Set<number>()
   model.leaves.forEach((leaf, index) => {
     if (removed.has(leaf.branch)) return
-    const c = leafCenter(leaf)
-    if (!contains(shape, [c.x, c.y])) outside.add(index)
+    const c = centers[index]
+    if (c && !contains(shape, c)) outside.add(index)
   })
   return outside
+}
+
+/** Whether every remaining leaf is inside the shape. Stops at the first miss. */
+export function fitsShape(
+  model: TreeModel,
+  cuts: readonly number[],
+  shape: Shape,
+): boolean {
+  const removed = removedBranches(model, cuts)
+  const centers = leafCenters2d(model)
+  for (let i = 0; i < model.leaves.length; i++) {
+    const leaf = model.leaves[i]
+    const c = centers[i]
+    if (!leaf || !c || removed.has(leaf.branch)) continue
+    if (!contains(shape, c)) return false
+  }
+  return true
 }
 
 export function score(
