@@ -26,6 +26,23 @@
       height: 100%;
       touch-action: none;
     }
+    #title {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      margin: 0;
+      text-align: center;
+      pointer-events: none;
+    }
+    #title strong {
+      display: block;
+      font-size: 18px;
+    }
+    #title span {
+      font-size: 13px;
+      opacity: 0.75;
+    }
     #hud {
       position: fixed;
       left: 0;
@@ -41,12 +58,13 @@
       margin: 0;
       padding: 8px 14px;
       font-size: 15px;
+      text-align: center;
       background: rgb(255 255 255 / 0.85);
       border-radius: 999px;
     }
     .bar {
       display: flex;
-      gap: 12px;
+      gap: 10px;
       align-items: center;
       pointer-events: auto;
     }
@@ -64,6 +82,17 @@
     button:disabled {
       opacity: 0.35;
     }
+    button.primary {
+      background: #3d6b35;
+    }
+    button.secondary {
+      color: #2b2620;
+      background: rgb(255 255 255 / 0.85);
+    }
+    #done[hidden],
+    #result[hidden] {
+      display: none;
+    }
     #cuts {
       display: inline-flex;
       align-items: center;
@@ -78,9 +107,65 @@
       background: rgb(255 255 255 / 0.85);
       border-radius: 999px;
     }
+    #cuts.over {
+      color: #a05a00;
+    }
+    #result {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      background: rgb(43 38 32 / 0.45);
+    }
+    .card {
+      width: min(340px, 100%);
+      padding: 22px 20px 18px;
+      box-sizing: border-box;
+      text-align: center;
+      background: #faf7f0;
+      border-radius: 18px;
+      box-shadow: 0 10px 30px rgb(0 0 0 / 0.25);
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 22px;
+    }
+    .card .points {
+      margin: 10px 0 0;
+      font-size: 56px;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .card .points-label {
+      margin: 2px 0 14px;
+      font-size: 14px;
+      opacity: 0.7;
+    }
+    .card dl {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px 12px;
+      margin: 0 0 18px;
+      text-align: left;
+      font-size: 15px;
+    }
+    .card dt {
+      opacity: 0.75;
+    }
+    .card dd {
+      margin: 0;
+      font-weight: 600;
+      text-align: right;
+    }
+    .card .actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
     #stats {
       position: fixed;
-      top: 8px;
+      top: 56px;
       left: 8px;
       margin: 0;
       padding: 6px 8px;
@@ -92,7 +177,7 @@
       white-space: pre;
       pointer-events: none;
     }
-    #next-tree {
+    #next-day {
       position: fixed;
       top: 8px;
       right: 8px;
@@ -104,13 +189,36 @@
   </head>
   <body>
     <canvas id="scene"></canvas>
-    <pre id="stats">Loading…</pre>
-    <button id="next-tree" type="button">Next tree (debug)</button>
+    <p id="title"><strong>Prune</strong><span>Loading…</span></p>
+    <pre id="stats"></pre>
+    <button id="next-day" type="button">Next day (debug)</button>
     <div id="hud">
-      <p id="hint">Tap a branch to select it</p>
+      <p id="hint">Loading the tree…</p>
       <div class="bar">
         <button id="undo" type="button" disabled>Undo</button>
         <span id="cuts">0 cuts</span>
+        <button id="done" class="primary" type="button" hidden>Done</button>
+      </div>
+    </div>
+    <div id="result" hidden>
+      <div class="card" role="dialog" aria-labelledby="result-title">
+        <h2 id="result-title">It fits!</h2>
+        <p class="points" id="result-points">0</p>
+        <p class="points-label">points</p>
+        <dl>
+          <dt>Leaves kept</dt>
+          <dd id="result-kept"></dd>
+          <dt>Cuts</dt>
+          <dd id="result-cuts"></dd>
+          <dt>Best possible</dt>
+          <dd id="result-best"></dd>
+        </dl>
+        <div class="actions">
+          <button id="keep-trimming" class="secondary" type="button">
+            Keep trimming
+          </button>
+          <button id="start-over" type="button">Start over</button>
+        </div>
       </div>
     </div>
     <script src="game.js" type="module"></script>

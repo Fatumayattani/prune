@@ -1,10 +1,12 @@
 import * as THREE from 'three'
-import {leafCenter, leavesOutside, score} from '../shared/puzzle/score.ts'
-import {ellipse, type Shape} from '../shared/puzzle/shape.ts'
+import {
+  type Puzzle,
+  puzzleForNumber,
+  puzzleNumber,
+} from '../shared/puzzle/daily.ts'
+import {leavesOutside, score} from '../shared/puzzle/score.ts'
 import {remainingLeafCount, subtree} from '../shared/tree/cut.ts'
 import {CutHistory} from '../shared/tree/history.ts'
-import {generateTree} from '../shared/tree/model.ts'
-import {SPECIES, type Species, treeOptions} from '../shared/tree/species.ts'
 import {buzz, playSnip, playThud} from './sound.ts'
 import {CutEffects} from './tree/effects.ts'
 import {outlineMesh} from './tree/outline.ts'
@@ -12,22 +14,40 @@ import {pickBranch} from './tree/pick.ts'
 import {stumpPose} from './tree/stump.ts'
 import {TreeView} from './tree/view.ts'
 
-// Tap a branch to select it (it turns red with everything growing from it),
-// tap it again to cut. Tap empty space to deselect. Undo takes back a cut.
-// Leaves outside the target shape are tinted amber; the goal is to cut until
-// none are left outside while keeping as many leaves as possible.
+// Today's puzzle: cut branches until every leaf is inside the shape, keeping
+// as many leaves as you can, ideally within the target number of cuts.
+// Tap a branch to select it, tap again to cut. Undo takes back a cut.
+// When the tree fits, Done shows the result.
 
 /** How far from a branch a tap still counts, in CSS pixels. */
 const TAP_REACH = 28
 /** A press that moves further than this is a drag, not a tap. */
 const TAP_SLOP = 10
 
-const canvas = document.getElementById('scene') as HTMLCanvasElement
-const stats = document.getElementById('stats') as HTMLPreElement
-const hint = document.getElementById('hint') as HTMLParagraphElement
-const undoButton = document.getElementById('undo') as HTMLButtonElement
-const cutsLabel = document.getElementById('cuts') as HTMLSpanElement
-const nextTreeButton = document.getElementById('next-tree') as HTMLButtonElement
+const SPECIES_NAMES = {oak: 'Oak', ash: 'Ash', aspen: 'Aspen', pine: 'Pine'}
+
+function element<T extends HTMLElement>(id: string): T {
+  const found = document.getElementById(id)
+  if (!found) throw Error(`missing #${id}`)
+  return found as T
+}
+
+const canvas = element<HTMLCanvasElement>('scene')
+const title = element<HTMLParagraphElement>('title')
+const stats = element<HTMLPreElement>('stats')
+const hint = element<HTMLParagraphElement>('hint')
+const undoButton = element<HTMLButtonElement>('undo')
+const cutsLabel = element<HTMLSpanElement>('cuts')
+const doneButton = element<HTMLButtonElement>('done')
+const nextDayButton = element<HTMLButtonElement>('next-day')
+const result = element<HTMLDivElement>('result')
+const resultTitle = element<HTMLHeadingElement>('result-title')
+const resultPoints = element<HTMLParagraphElement>('result-points')
+const resultKept = element<HTMLElement>('result-kept')
+const resultCuts = element<HTMLElement>('result-cuts')
+const resultBest = element<HTMLElement>('result-best')
+const keepTrimmingButton = element<HTMLButtonElement>('keep-trimming')
+const startOverButton = element<HTMLButtonElement>('start-over')
 
 const renderer = new THREE.WebGLRenderer({antialias: true, canvas})
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -57,102 +77,118 @@ scene.add(ground)
 
 const effects = new CutEffects(scene, playThud)
 
-let speciesIndex = 0
-let seed = dailySeed(new Date())
+/** Debug only: lets the Next day button preview future puzzles. */
+let dayOffset = 0
+let puzzle: Puzzle | undefined
 let view: TreeView | undefined
 let history: CutHistory | undefined
-let selected: number | undefined
-let shape: Shape | undefined
 let outline: THREE.Mesh | undefined
+let selected: number | undefined
 let info = ''
 
-function dailySeed(date: Date): number {
-  const y = date.getUTCFullYear()
-  const m = date.getUTCMonth() + 1
-  const d = date.getUTCDate()
-  return y * 10000 + m * 100 + d
-}
+function loadPuzzle(): void {
+  const started = performance.now()
+  puzzle = puzzleForNumber(puzzleNumber(new Date()) + dayOffset)
+  const ms = performance.now() - started
 
-function buildTree(): void {
-  const species: Species = SPECIES[speciesIndex] ?? 'oak'
-  const model = generateTree(treeOptions(species, seed))
   if (view) {
     scene.remove(view)
     view.dispose()
   }
-  view = new TreeView(model)
-  history = new CutHistory(model)
-  selected = undefined
+  view = new TreeView(puzzle.model)
   scene.add(view)
 
-  shape = placeholderShape(view)
   if (outline) {
     scene.remove(outline)
     outline.geometry.dispose()
   }
-  outline = outlineMesh(shape, backOfTree(view) - 1, 0.35)
+  const back = new THREE.Box3().setFromObject(view).min.z
+  outline = outlineMesh(puzzle.shape, back - 1, 0.35)
   scene.add(outline)
-  info = `${species} · seed ${seed}`
+
+  title.innerHTML = ''
+  const name = document.createElement('strong')
+  name.textContent = `Prune #${puzzle.number}`
+  const detail = document.createElement('span')
+  detail.textContent = `${puzzle.weekday} · ${SPECIES_NAMES[puzzle.species]}`
+  title.append(name, detail)
+
+  info = `${puzzle.date} · built in ${ms.toFixed(0)} ms`
+  startOver()
   frameCamera()
+}
+
+function startOver(): void {
+  if (!puzzle) return
+  history = new CutHistory(puzzle.model)
+  selected = undefined
+  result.hidden = true
   refresh()
-}
-
-/**
- * Temporary target until daily shapes are generated: an ellipse over the
- * crown, a bit smaller than the tree so some cutting is needed.
- */
-function placeholderShape(tree: TreeView): Shape {
-  const centers = tree.model.leaves.map(leafCenter)
-  const xs = centers.map(c => c.x)
-  const ys = centers.map(c => c.y)
-  const minX = Math.min(...xs)
-  const maxX = Math.max(...xs)
-  const minY = Math.min(...ys)
-  const maxY = Math.max(...ys)
-  return ellipse(
-    [(minX + maxX) / 2, (minY + maxY) / 2],
-    ((maxX - minX) / 2) * 0.8,
-    ((maxY - minY) / 2) * 0.85,
-  )
-}
-
-function backOfTree(tree: TreeView): number {
-  return new THREE.Box3().setFromObject(tree).min.z
 }
 
 /** Redraws the tree and updates the text and buttons to match the state. */
 function refresh(): void {
-  if (!view || !history || !shape) return
+  if (!view || !history || !puzzle) return
   const started = performance.now()
   const selection =
     selected === undefined ? new Set<number>() : subtree(view.model, selected)
-  const outside = leavesOutside(view.model, history.removed, shape)
+  const outside = leavesOutside(view.model, history.removed, puzzle.shape)
   view.show(history.removed, selection, history.cuts, outside)
   const ms = performance.now() - started
 
+  const current = score(
+    view.model,
+    history.cuts,
+    puzzle.shape,
+    puzzle.targetCuts,
+  )
   const count = history.cuts.length
-  cutsLabel.textContent = `${count} ${count === 1 ? 'cut' : 'cuts'}`
+  cutsLabel.textContent = `${count} / ${puzzle.targetCuts} cuts`
+  cutsLabel.classList.toggle('over', count > puzzle.targetCuts)
   undoButton.disabled = count === 0
+  doneButton.hidden = !current.fits
 
-  if (selected === undefined) {
-    const result = score(view.model, history.cuts, shape)
-    const keptShare = Math.round((result.kept / result.total) * 100)
-    if (result.fits) {
-      hint.textContent = `It fits! ${keptShare}% of leaves kept`
-    } else if (history.cuts.length === 0) {
-      hint.textContent = `Trim the amber leaves to fit the shape`
-    } else {
-      hint.textContent = `${result.outside} leaves still outside · ${keptShare}% kept`
-    }
-  } else {
+  if (selected !== undefined) {
     const before = remainingLeafCount(view.model, history.removed)
     const after = remainingLeafCount(
       view.model,
       new Set([...history.removed, ...selection]),
     )
     hint.textContent = `Tap again to cut · removes ${before - after} leaves`
+  } else if (current.fits) {
+    hint.textContent = `It fits! ${percent(current.kept / current.total)} of leaves kept`
+  } else if (count === 0) {
+    hint.textContent = `Trim the amber leaves to fit the shape · target ${plural(puzzle.targetCuts, 'cut')}`
+  } else {
+    hint.textContent = `${plural(current.outside, 'leaf', 'leaves')} still outside`
   }
-  info = `${info.split('\n')[0]}\nrebuilt in ${ms.toFixed(0)} ms`
+  stats.textContent = `${info}\nrebuilt in ${ms.toFixed(0)} ms`
+}
+
+function showResult(): void {
+  if (!history || !puzzle) return
+  const final = score(
+    puzzle.model,
+    history.cuts,
+    puzzle.shape,
+    puzzle.targetCuts,
+  )
+  if (!final.fits) return
+  resultTitle.textContent =
+    final.cuts <= puzzle.targetCuts ? 'Beautifully pruned' : 'It fits!'
+  resultPoints.textContent = String(final.points)
+  resultKept.textContent = percent(final.kept / final.total)
+  resultCuts.textContent = `${final.cuts} (target ${puzzle.targetCuts})`
+  resultBest.textContent = `about ${percent(puzzle.bestKept)} kept`
+  result.hidden = false
+}
+
+function percent(share: number): string {
+  return `${Math.round(share * 100)}%`
+}
+
+function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`
 }
 
 function onTap(x: number, y: number): void {
@@ -237,15 +273,16 @@ undoButton.addEventListener('click', () => {
   selected = undefined
   refresh()
 })
-
-nextTreeButton.addEventListener('click', () => {
-  speciesIndex = (speciesIndex + 1) % SPECIES.length
-  if (speciesIndex === 0) seed += 1
-  buildTree()
+doneButton.addEventListener('click', showResult)
+keepTrimmingButton.addEventListener('click', () => {
+  result.hidden = true
+})
+startOverButton.addEventListener('click', startOver)
+nextDayButton.addEventListener('click', () => {
+  dayOffset += 1
+  loadPuzzle()
 })
 
-let frames = 0
-let lastFpsTime = performance.now()
 let lastFrame = 0
 function animate(time: number): void {
   const dt = lastFrame === 0 ? 0 : (time - lastFrame) / 1000
@@ -253,19 +290,9 @@ function animate(time: number): void {
   view?.update(time / 1000)
   effects.update(dt)
   renderer.render(scene, camera)
-
-  frames += 1
-  const now = performance.now()
-  if (now - lastFpsTime >= 1000) {
-    const fps = Math.round((frames * 1000) / (now - lastFpsTime))
-    frames = 0
-    lastFpsTime = now
-    const tris = renderer.info.render.triangles
-    stats.textContent = `${info}\n${fps} fps · ${tris.toLocaleString()} tris`
-  }
 }
 
 window.addEventListener('resize', resize)
-buildTree()
+loadPuzzle()
 resize()
 renderer.setAnimationLoop(animate)
