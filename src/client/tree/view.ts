@@ -16,6 +16,17 @@ import {stumpPose} from './stump.ts'
 import {barkTextures, leafTexture} from './textures.ts'
 import {addWind} from './wind.ts'
 
+/**
+ * Drawn thickness multiplier by branch level, so trunks look like bonsai.
+ * Only affects drawing: tree shapes, puzzles and scoring are unchanged.
+ */
+const THICKNESS = [1.9, 1.4, 1.15, 1]
+
+/** How much thicker a branch at this level is drawn than generated. */
+export function thickness(level: number): number {
+  return THICKNESS[level] ?? 1
+}
+
 const HIGHLIGHT = 0xff5a3c
 /** Tint for leaves that stick out of the target shape. */
 const OUTSIDE = 0xffb03a
@@ -166,8 +177,10 @@ export class TreeView extends THREE.Group {
     for (const cut of cuts) {
       const parent = this.model.branches[cut]?.parent
       if (parent === undefined || removed.has(parent)) continue
-      const pose = stumpPose(this.model, cut)
-      if (!pose) continue
+      const found = stumpPose(this.model, cut)
+      if (!found) continue
+      const level = this.model.branches[cut]?.level ?? 0
+      const pose = {...found, radius: found.radius * thickness(level)}
       // A short stub of branch left above the bark, capped with the cut face,
       // so the cut reads clearly even when seen from the side.
       const stubLength = pose.radius * 1.2
@@ -287,6 +300,7 @@ function branchGeometry(
     if (!include(branch.id)) continue
     const offset = verts.length / 3
     const n = branch.segmentCount
+    const boost = thickness(branch.level)
 
     branch.sections.forEach((section, i) => {
       const v = i % 2 === 0 ? 0 : 1
@@ -298,7 +312,7 @@ function branchGeometry(
           .applyEuler(section.orientation)
           .normalize()
         const vertex = radial
-          .multiplyScalar(section.radius)
+          .multiplyScalar(section.radius * boost)
           .applyEuler(section.orientation)
           .add(section.origin)
         verts.push(vertex.x, vertex.y, vertex.z)

@@ -14,7 +14,7 @@
       width: 100dvw;
       height: 100dvh;
       overflow: hidden;
-      background: #e9e4d8;
+      background: #3a2618;
       font-family: system-ui, sans-serif;
       color: #2b2620;
       user-select: none;
@@ -32,7 +32,10 @@
       left: 50%;
       transform: translateX(-50%);
       margin: 0;
+      padding: 4px 14px;
       text-align: center;
+      background: rgb(255 255 255 / 0.85);
+      border-radius: 14px;
       pointer-events: none;
     }
     #title strong {
@@ -152,8 +155,13 @@
       line-height: 1;
     }
     .card .points-label {
-      margin: 2px 0 14px;
+      margin: 2px 0 4px;
       font-size: 14px;
+      opacity: 0.7;
+    }
+    .card .breakdown {
+      margin: 0 0 14px;
+      font-size: 13px;
       opacity: 0.7;
     }
     .card dl {
@@ -209,7 +217,7 @@
     <div id="hud">
       <p id="hint">Loading the tree…</p>
       <div class="bar">
-        <button id="undo" type="button" disabled>Undo</button>
+        <button id="undo" class="secondary" type="button" disabled>Undo</button>
         <span id="cuts">0 cuts</span>
         <button
           id="hint-button"
@@ -228,6 +236,7 @@
         <p class="stars" id="result-stars"></p>
         <p class="points" id="result-points">0</p>
         <p class="points-label">points</p>
+        <p class="breakdown" id="result-breakdown"></p>
         <dl>
           <dt>Leaves kept</dt>
           <dd id="result-kept"></dd>

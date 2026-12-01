@@ -4,13 +4,18 @@ import {
   puzzleForNumber,
   puzzleNumber,
 } from '../shared/puzzle/daily.ts'
-import {leavesOutside, score} from '../shared/puzzle/score.ts'
+import {
+  HINT_PENALTY,
+  leavesOutside,
+  OVER_TARGET_PENALTY,
+  score,
+} from '../shared/puzzle/score.ts'
 import {stars} from '../shared/puzzle/stars.ts'
 import {remainingLeafCount, subtree} from '../shared/tree/cut.ts'
 import {CutHistory} from '../shared/tree/history.ts'
+import {createStage, type Stage} from './scene/stage.ts'
 import {buzz, playChime, playSnip, playThud} from './sound.ts'
 import {CutEffects} from './tree/effects.ts'
-import {outlineMesh} from './tree/outline.ts'
 import {pickBranch} from './tree/pick.ts'
 import {stumpPose} from './tree/stump.ts'
 import {TreeView} from './tree/view.ts'
@@ -29,6 +34,9 @@ const TAP_SLOP = 10
 const RESULT_DELAY_MS = 1100
 /** How long the outline glows green when the tree fits. */
 const FLASH_MS = 1200
+/** Screen space kept clear for the title (top) and controls (bottom). */
+const TOP_CLEARANCE_PX = 64
+const BOTTOM_CLEARANCE_PX = 140
 
 const INK = new THREE.Color(0x2b2620)
 const SUCCESS = new THREE.Color(0x3d8b3d)
@@ -55,6 +63,7 @@ const resultTitle = element<HTMLHeadingElement>('result-title')
 const resultStars = element<HTMLParagraphElement>('result-stars')
 const resultNote = element<HTMLParagraphElement>('result-note')
 const resultPoints = element<HTMLParagraphElement>('result-points')
+const resultBreakdown = element<HTMLParagraphElement>('result-breakdown')
 const resultKept = element<HTMLElement>('result-kept')
 const resultCuts = element<HTMLElement>('result-cuts')
 const resultBest = element<HTMLElement>('result-best')
@@ -64,28 +73,31 @@ const startOverButton = element<HTMLButtonElement>('start-over')
 const renderer = new THREE.WebGLRenderer({antialias: true, canvas})
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.toneMappingExposure = 1.05
 
 const scene = new THREE.Scene()
-scene.background = new THREE.Color(0xe9e4d8)
+// Below the table edge: the table's shadowed underside.
+scene.background = new THREE.Color(0x3a2618)
 
 // A narrow, distant camera keeps perspective low, so what you see matches
 // the flat front view the score uses.
 const camera = new THREE.PerspectiveCamera(22, 1, 1, 2000)
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a5c, 1.2))
-const sun = new THREE.DirectionalLight(0xffffff, 2)
-sun.position.set(20, 40, 25)
-sun.castShadow = true
-sun.shadow.mapSize.set(1024, 1024)
-scene.add(sun)
-
-const ground = new THREE.Mesh(
-  new THREE.CircleGeometry(30, 48),
-  new THREE.MeshStandardMaterial({color: 0xcfc6b0}),
-)
-ground.rotation.x = -Math.PI / 2
-ground.receiveShadow = true
-scene.add(ground)
+// Soft fill from the room, a warm key light from the upper left for shape,
+// and a lamp almost straight in front that throws the tree's shadow onto the
+// paper screen behind it, close to the outline.
+scene.add(new THREE.HemisphereLight(0xfff4e0, 0x5a4632, 1.1))
+const keyLight = new THREE.DirectionalLight(0xffe2b8, 1.6)
+keyLight.position.set(-40, 60, 50)
+scene.add(keyLight)
+const lamp = new THREE.DirectionalLight(0xfff1dc, 1.4)
+lamp.castShadow = true
+lamp.shadow.mapSize.set(2048, 2048)
+lamp.shadow.bias = -0.0005
+lamp.shadow.normalBias = 0.02
+scene.add(lamp, lamp.target)
 
 const effects = new CutEffects(scene, playThud)
 
@@ -94,9 +106,7 @@ let dayOffset = 0
 let puzzle: Puzzle | undefined
 let view: TreeView | undefined
 let history: CutHistory | undefined
-let outline:
-  | THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
-  | undefined
+let stage: Stage | undefined
 let selected: number | undefined
 /** Whether amber tinting is on right now. */
 let hintOn = false
@@ -119,13 +129,14 @@ function loadPuzzle(): void {
   view = new TreeView(puzzle.model)
   scene.add(view)
 
-  if (outline) {
-    scene.remove(outline)
-    outline.geometry.dispose()
+  if (stage) {
+    scene.remove(stage.group)
+    stage.dispose()
   }
-  const back = new THREE.Box3().setFromObject(view).min.z
-  outline = outlineMesh(puzzle.shape, back - 1, 0.35)
-  scene.add(outline)
+  stage = createStage(view, puzzle.shape)
+  scene.add(stage.group)
+  effects.floor = stage.floorY
+  aimLamp(stage.focus)
 
   title.innerHTML = ''
   const name = document.createElement('strong')
@@ -230,10 +241,20 @@ function showResult(): void {
     ? "You kept more leaves than the gardener's cut!"
     : nextStarTip(earned, final.hintUsed)
   resultPoints.textContent = String(final.points)
+  resultBreakdown.textContent = breakdown(final)
   resultKept.textContent = percent(final.kept / final.total)
   resultCuts.textContent = `${final.cuts} (target ${puzzle.targetCuts})`
   resultBest.textContent = `${percent(puzzle.bestKept)} kept`
   result.hidden = false
+}
+
+/** How the points add up, e.g. "91 leaves kept · −10 extra cuts · −10 hint". */
+function breakdown(final: ReturnType<typeof score>): string {
+  const parts = [`${Math.round((final.kept / final.total) * 100)} leaves kept`]
+  const extra = Math.max(0, final.cuts - (final.targetCuts ?? final.cuts))
+  if (extra > 0) parts.push(`−${extra * OVER_TARGET_PENALTY} extra cuts`)
+  if (final.hintUsed) parts.push(`−${HINT_PENALTY} hint`)
+  return parts.join(' · ')
 }
 
 /** One line telling the player how to earn the next star. */
@@ -290,17 +311,45 @@ function cut(branchId: number): void {
   buzz()
 }
 
+/** Points the shadow lamp at the tree and fits its shadow area around it. */
+function aimLamp(focus: THREE.Box3): void {
+  const center = focus.getCenter(new THREE.Vector3())
+  const size = focus.getSize(new THREE.Vector3())
+  const reach = Math.max(size.x, size.y) * 0.9
+  lamp.target.position.copy(center)
+  lamp.position.copy(center).add(new THREE.Vector3(6, 12, 100))
+  const shadow = lamp.shadow.camera
+  shadow.left = -reach
+  shadow.right = reach
+  shadow.top = reach
+  shadow.bottom = -reach
+  shadow.near = 1
+  shadow.far = 300
+  shadow.updateProjectionMatrix()
+}
+
+/**
+ * Fits the tree, pot and outline into the part of the screen between the
+ * title and the controls, keeping the camera level so the view stays flat.
+ */
 function frameCamera(): void {
-  if (!view) return
-  const box = new THREE.Box3().setFromObject(view)
-  if (outline) box.expandByObject(outline)
+  if (!stage) return
+  const box = stage.focus
   const size = box.getSize(new THREE.Vector3())
   const center = box.getCenter(new THREE.Vector3())
-  const fit = Math.max(size.y, size.x / camera.aspect)
-  const distance =
-    fit / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))
-  camera.position.set(center.x, center.y, center.z + distance * 1.15)
-  camera.lookAt(center)
+  const height = Math.max(1, canvas.clientHeight)
+  const usable = Math.max(
+    0.3,
+    (height - TOP_CLEARANCE_PX - BOTTOM_CLEARANCE_PX) / height,
+  )
+  const halfFov = THREE.MathUtils.degToRad(camera.fov / 2)
+  const fit = Math.max(size.y / usable, size.x / (camera.aspect * 0.92))
+  const distance = fit / (2 * Math.tan(halfFov)) + size.z / 2
+  // Shift the view so the box sits in the middle of the usable area.
+  const worldPerPixel = (2 * distance * Math.tan(halfFov)) / height
+  const shift = ((BOTTOM_CLEARANCE_PX - TOP_CLEARANCE_PX) / 2) * worldPerPixel
+  camera.position.set(center.x, center.y - shift, center.z + distance * 1.05)
+  camera.lookAt(center.x, center.y - shift, center.z)
 }
 
 function resize(): void {
@@ -355,9 +404,9 @@ function animate(time: number): void {
   lastFrame = time
   view?.update(time / 1000)
   effects.update(dt)
-  if (outline) {
+  if (stage) {
     const t = Math.min(1, (performance.now() - flashStarted) / FLASH_MS)
-    outline.material.color.copy(SUCCESS).lerp(INK, t)
+    stage.outline.material.color.copy(SUCCESS).lerp(INK, t)
   }
   renderer.render(scene, camera)
 }
