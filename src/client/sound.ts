@@ -66,3 +66,23 @@ export function buzz(): void {
     // Not supported; skip.
   }
 }
+
+/** A gentle rising chime for finishing the puzzle. */
+export function playChime(): void {
+  const ctx = audio()
+  if (!ctx) return
+  const now = ctx.currentTime
+  ;[523.25, 659.25, 783.99, 1046.5].forEach((frequency, i) => {
+    const start = now + i * 0.09
+    const osc = ctx.createOscillator()
+    osc.type = 'sine'
+    osc.frequency.value = frequency
+    const gain = ctx.createGain()
+    gain.gain.setValueAtTime(0.0001, start)
+    gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02)
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.6)
+    osc.connect(gain).connect(ctx.destination)
+    osc.start(start)
+    osc.stop(start + 0.65)
+  })
+}

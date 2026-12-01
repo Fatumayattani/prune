@@ -8,7 +8,7 @@ export function outlineMesh(
   shape: Shape,
   z: number,
   width: number,
-): THREE.Mesh {
+): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
   const verts: number[] = []
   const indices: number[] = []
   const pts = shape.points

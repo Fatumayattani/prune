@@ -12,6 +12,8 @@ import {silhouette} from './silhouette.ts'
 
 /** The hidden solution must remove at least this share of the leaves. */
 const MIN_REMOVED = 0.06
+/** Every puzzle needs at least this many cuts, even on Monday. */
+export const MIN_TARGET_CUTS = 2
 
 /** Puzzle #1 was on this UTC day. */
 const FIRST_DAY = Date.UTC(2026, 10, 24)
@@ -38,12 +40,12 @@ type Difficulty = {
 /** Indexed by UTC weekday (0 = Sunday). Easy on Monday, hardest on Sunday. */
 const WEEK: readonly Difficulty[] = [
   {species: 'oak', cuts: 5, margin: 1},
-  {species: 'oak', cuts: 2, margin: 2},
-  {species: 'ash', cuts: 2, margin: 2},
-  {species: 'aspen', cuts: 3, margin: 2},
+  {species: 'oak', cuts: 2, margin: 1},
+  {species: 'ash', cuts: 2, margin: 1},
+  {species: 'aspen', cuts: 3, margin: 1},
   {species: 'oak', cuts: 3, margin: 1},
   {species: 'ash', cuts: 4, margin: 1},
-  {species: 'aspen', cuts: 5, margin: 1},
+  {species: 'aspen', cuts: 4, margin: 1},
 ]
 
 export type Puzzle = {
@@ -85,14 +87,22 @@ export function puzzleForNumber(number: number): Puzzle {
   const model = generateTree(treeOptions(difficulty.species, seed))
   const rng = new Rng(seed * 31 + 7)
 
-  // Try a few hidden solutions and keep the best: one that removes a
-  // meaningful share of leaves, with a target within one cut of the day's.
+  // Try a few hidden solutions and keep the best: at least two cuts, a
+  // meaningful share of leaves removed, and a target within one cut of the
+  // day's.
   const badness = (c: Candidate) =>
+    (c.targetCuts < MIN_TARGET_CUTS ? 100 : 0) +
     (c.bestKept > 1 - MIN_REMOVED ? 10 : 0) +
     Math.abs(c.targetCuts - difficulty.cuts)
   let best: Candidate | undefined
-  for (let attempt = 0; attempt < 30; attempt++) {
-    const candidate = attemptPuzzle(model, difficulty, rng)
+  for (let attempt = 0; attempt < 40; attempt++) {
+    // Aim one cut higher than the target, because cuts the shape turns out
+    // not to need are dropped.
+    const candidate = attemptPuzzle(
+      model,
+      {...difficulty, cuts: difficulty.cuts + 1},
+      rng,
+    )
     if (!candidate) continue
     if (!best || badness(candidate) < badness(best)) best = candidate
     if (badness(best) <= 1) break
