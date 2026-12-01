@@ -26,6 +26,9 @@
       height: 100%;
       touch-action: none;
     }
+    #scene:focus {
+      outline: none;
+    }
     #title {
       position: fixed;
       top: 10px;
@@ -270,37 +273,66 @@
       gap: 10px;
       justify-content: center;
     }
-    #stats {
+    #help {
       position: fixed;
-      top: 56px;
-      left: 8px;
-      margin: 0;
-      padding: 6px 8px;
-      font-size: 12px;
-      line-height: 1.4;
-      color: #f5f1e8;
-      background: rgb(0 0 0 / 0.55);
-      border-radius: 6px;
-      white-space: pre;
-      pointer-events: none;
+      top: 10px;
+      right: 10px;
+      min-width: 44px;
+      padding: 0;
+      font-size: 20px;
+      font-weight: 700;
+      color: #2b2620;
+      background: rgb(255 255 255 / 0.85);
     }
-    #next-day {
+    #intro {
       position: fixed;
-      top: 8px;
-      right: 8px;
-      min-width: 0;
-      min-height: 32px;
-      font-size: 12px;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      background: rgb(43 38 32 / 0.45);
+    }
+    #intro[hidden],
+    #join-prompt[hidden] {
+      display: none;
+    }
+    .card .steps {
+      margin: 14px 0;
+      padding-left: 22px;
+      font-size: 15px;
+      line-height: 1.45;
+      text-align: left;
+    }
+    .card .steps li + li {
+      margin-top: 8px;
+    }
+    .join {
+      margin: 0 0 14px;
+      font-size: 14px;
+    }
+    #join-text {
+      margin: 0 0 8px;
+    }
+    button:focus-visible,
+    .card:focus-visible {
+      outline: 3px solid #e2a93b;
+      outline-offset: 2px;
+    }
+    .card:focus {
+      outline: none;
     }
     </style>
   </head>
   <body>
-    <canvas id="scene"></canvas>
+    <canvas
+      id="scene"
+      tabindex="-1"
+      aria-label="A bonsai tree in front of a paper screen with a dashed outline. Tap a branch to pick it, tap again to cut it."
+    ></canvas>
     <p id="title"><strong>Prune</strong><span>Loading…</span></p>
-    <pre id="stats"></pre>
-    <button id="next-day" type="button">Next day (debug)</button>
+    <button id="help" type="button" aria-label="How to play">?</button>
     <div id="hud">
-      <p id="hint">Loading the tree…</p>
+      <p id="hint" aria-live="polite">Loading the tree…</p>
       <div class="bar">
         <button id="undo" class="secondary" type="button" disabled>Undo</button>
         <span id="cuts">0 cuts</span>
@@ -316,7 +348,13 @@
       </div>
     </div>
     <div id="result" hidden>
-      <div class="card" role="dialog" aria-labelledby="result-title">
+      <div
+        class="card"
+        id="result-card"
+        role="dialog"
+        aria-labelledby="result-title"
+        tabindex="-1"
+      >
         <h2 id="result-title">It fits!</h2>
         <p class="stars" id="result-stars"></p>
         <p class="points" id="result-points">0</p>
@@ -342,11 +380,46 @@
         <div class="community" id="community" hidden>
           <button id="share-comment" type="button">Share in comments</button>
         </div>
+        <div class="join" id="join-prompt" hidden>
+          <p id="join-text">A new tree grows every day.</p>
+          <button id="join" class="primary" type="button">
+            Visit the subreddit
+          </button>
+        </div>
         <div class="actions">
           <button id="keep-trimming" class="secondary" type="button">
             Keep trimming
           </button>
           <button id="start-over" type="button">Start over</button>
+        </div>
+      </div>
+    </div>
+    <div id="intro" hidden>
+      <div
+        class="card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="intro-title"
+      >
+        <h2 id="intro-title">How to prune</h2>
+        <ol class="steps">
+          <li>
+            <strong>Tap a branch</strong>
+            to pick it. It and everything growing from it light up.
+          </li>
+          <li><strong>Tap it again</strong> to cut it off.</li>
+          <li>
+            Get <strong>every leaf inside the dashed outline</strong>. Keep as
+            many leaves as you can, in as few cuts as the target.
+          </li>
+        </ol>
+        <p class="note">
+          A new tree every day. Your first finish counts for the leaderboard.
+        </p>
+        <div class="actions">
+          <button id="intro-start" class="primary" type="button">
+            Start pruning
+          </button>
         </div>
       </div>
     </div>
