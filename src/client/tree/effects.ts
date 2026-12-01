@@ -36,6 +36,8 @@ type LeafBurst = {
 }
 
 export class CutEffects {
+  /** Height of the surface cut pieces land on. */
+  floor = 0
   readonly #scene: THREE.Scene
   readonly #onLand: (strength: number) => void
   #pieces: FallingPiece[] = []
@@ -132,9 +134,9 @@ export class CutEffects {
     piece.velocity -= GRAVITY * dt
     piece.drop += piece.velocity * dt
 
-    // Bounce off the ground (y = 0) using the piece's lowest point.
-    if (piece.lowest + piece.drop <= 0 && piece.velocity < 0) {
-      piece.drop = -piece.lowest
+    // Bounce off the floor using the piece's lowest point.
+    if (piece.lowest + piece.drop <= this.floor && piece.velocity < 0) {
+      piece.drop = this.floor - piece.lowest
       if (piece.bounces < 2) {
         this.#onLand(piece.bounces === 0 ? 1 : 0.4)
       }
@@ -164,7 +166,7 @@ export class CutEffects {
       leaf.velocity.y -= GRAVITY * 0.35 * dt
       leaf.velocity.multiplyScalar(1 - 1.5 * dt)
       leaf.position.addScaledVector(leaf.velocity, dt)
-      leaf.position.y = Math.max(leaf.position.y, 0.05)
+      leaf.position.y = Math.max(leaf.position.y, this.floor + 0.05)
       leaf.rotation.x += leaf.spin.x * dt
       leaf.rotation.y += leaf.spin.y * dt
       leaf.rotation.z += leaf.spin.z * dt
