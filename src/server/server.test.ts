@@ -11,8 +11,8 @@ import {
   type SubmitReq,
   type SubmitRsp,
 } from '../shared/api.ts'
+import {MAX_LEAVES} from '../shared/puzzle/sketch.ts'
 import {cachedPuzzle, todayNumber} from './check.ts'
-import {MAX_LEAVES} from './preview.ts'
 import {onReq} from './server.ts'
 
 // A small in-memory Redis covering the calls the server makes.
@@ -42,7 +42,9 @@ const MOCKED = [
   'hSetNX',
   'hGet',
   'hGetAll',
+  'hMGet',
   'hSet',
+  'hDel',
   'zAdd',
   'zCard',
   'zRange',
@@ -51,9 +53,15 @@ const original = Object.fromEntries(
   MOCKED.map(name => [name, redis[name].bind(redis)]),
 )
 
-const submitCustomPost = reddit.submitCustomPost.bind(reddit)
+const realReddit = {
+  submitCustomPost: reddit.submitCustomPost.bind(reddit),
+  setUserFlair: reddit.setUserFlair.bind(reddit),
+  submitComment: reddit.submitComment.bind(reddit),
+}
 /** Every post the server tried to create, newest last. */
 const posted: Parameters<typeof reddit.submitCustomPost>[0][] = []
+const flairs: Parameters<typeof reddit.setUserFlair>[0][] = []
+const comments: Parameters<typeof reddit.submitComment>[0][] = []
 
 let server: Server
 let serverURL: string
@@ -70,6 +78,22 @@ before(async () => {
     return {id, url: `https://reddit.com/r/test/comments/${id}`} as Awaited<
       ReturnType<typeof reddit.submitCustomPost>
     >
+  }
+  reddit.setUserFlair = async opts => {
+    flairs.push(opts)
+  }
+  reddit.submitComment = async opts => {
+    comments.push(opts)
+    return {url: `https://reddit.com/c/${comments.length}`} as Awaited<
+      ReturnType<typeof reddit.submitComment>
+    >
+  }
+  redis.hMGet = async (key, fields) =>
+    fields.map(field => hash(key).get(field) ?? null)
+  redis.hDel = async (key, fields) => {
+    let removed = 0
+    for (const field of fields) if (hash(key).delete(field)) removed++
+    return removed
   }
   redis.hSetNX = async (key, field, value) => {
     if (hash(key).has(field)) return 0
@@ -109,6 +133,7 @@ before(async () => {
     await runWithContext(
       {
         appName: 'prunedaily',
+        subredditName: 'prunedaily_dev',
         postId: 't3_123',
         postData: puzzle ? {puzzle: Number(puzzle)} : undefined,
         userId,
@@ -126,7 +151,7 @@ before(async () => {
 
 after(async () => {
   Object.assign(redis, original)
-  reddit.submitCustomPost = submitCustomPost
+  Object.assign(reddit, realReddit)
   if (!server.listening) return
   await new Promise<void>((resolve, reject) => {
     server.close(err => (err ? reject(err) : resolve()))
@@ -138,6 +163,8 @@ beforeEach(() => {
   hashes.clear()
   zsets.clear()
   posted.length = 0
+  flairs.length = 0
+  comments.length = 0
 })
 
 const ALICE = {'x-user-id': 't2_alice', 'x-username': 'alice'}
@@ -172,6 +199,7 @@ test('today before anyone plays', async () => {
     streak: 0,
     bestStreak: 0,
     top: [],
+    grove: [],
   })
 })
 
@@ -320,4 +348,48 @@ test('an old post plays today', async () => {
   })
   const body: GetTodayRsp = await rsp.json()
   assert.equal(body.puzzle, todayNumber())
+})
+
+test('an official result sets streak flair', async () => {
+  await submit(solved(todayNumber() - 1))
+  await submit(solved())
+  await submit(solved())
+  assert.equal(flairs.length, 2)
+  assert.equal(flairs[1]?.username, 'alice')
+  assert.equal(flairs[1]?.subredditName, 'prunedaily_dev')
+  assert.match(flairs[1]?.text ?? '', /2-day/)
+})
+
+test('the grove stays hidden until you have played', async () => {
+  await submit(solved())
+  const before: GetTodayRsp = await (
+    await fetch(`${serverURL}/${Endpoint.GetToday}`, {headers: BOB})
+  ).json()
+  assert.deepEqual(before.grove, [])
+
+  const after: SubmitRsp = await (await submit(solved(), BOB)).json()
+  assert.deepEqual(after.grove.map(entry => entry.username).sort(), [
+    'alice',
+    'bob',
+  ])
+  assert.deepEqual(after.grove[0]?.cuts, [
+    ...cachedPuzzle(todayNumber()).solution,
+  ])
+})
+
+test('sharing posts your saved result once', async () => {
+  const share = (): Promise<Response> =>
+    fetch(`${serverURL}/${Endpoint.Comment}`, {method: 'POST', headers: ALICE})
+
+  assert.equal((await share()).status, 409)
+  await submit(solved())
+  const first = await share()
+  assert.equal(first.status, 200)
+  assert.equal(comments.length, 1)
+  assert.equal(comments[0]?.id, 't3_123')
+  assert.equal(comments[0]?.runAs, 'USER')
+  const text = comments[0] && 'text' in comments[0] ? comments[0].text : ''
+  assert.match(text, new RegExp(`^Prune #${todayNumber()} `))
+  assert.equal((await share()).status, 409)
+  assert.equal(comments.length, 1)
 })

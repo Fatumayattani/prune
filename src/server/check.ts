@@ -34,7 +34,7 @@ export function cachedPuzzle(number: number): Puzzle {
 }
 
 export type Checked =
-  | {ok: true; puzzle: number; result: PlayerResult}
+  | {ok: true; puzzle: number; cuts: number[]; result: PlayerResult}
   | {ok: false; error: string}
 
 /**
@@ -80,6 +80,7 @@ export function checkSubmission(req: unknown, today: number): Checked {
   return {
     ok: true,
     puzzle,
+    cuts: [...history.cuts],
     result: {
       points: final.points,
       stars: stars(final, daily.bestKept),

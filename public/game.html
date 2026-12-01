@@ -210,6 +210,61 @@
       font-weight: 700;
       color: #3d6b2a;
     }
+    .card .grove {
+      margin: 0 0 16px;
+    }
+    .card .grove p {
+      margin: 0 0 8px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .card .grove-trees {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+    .card .grove figure {
+      flex: 1 1 0;
+      min-width: 0;
+      max-width: 72px;
+      margin: 0;
+    }
+    .card .grove canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 4 / 5;
+      border-radius: 8px;
+    }
+    .card .grove figcaption {
+      margin-top: 2px;
+      font-size: 11px;
+      line-height: 1.3;
+    }
+    .card .grove .line {
+      display: block;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .card .community {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin: 0 0 14px;
+    }
+    .card .community button {
+      min-height: 38px;
+      font-size: 14px;
+      color: #2b2620;
+      background: transparent;
+      border: 1px solid rgb(43 38 32 / 0.25);
+    }
+    #grove[hidden],
+    #community[hidden] {
+      display: none;
+    }
     .card .actions {
       display: flex;
       gap: 10px;
@@ -279,6 +334,13 @@
         <div class="standing" aria-live="polite">
           <p id="result-rank"></p>
           <ol id="result-top"></ol>
+        </div>
+        <div class="grove" id="grove" hidden>
+          <p>Today's grove</p>
+          <div class="grove-trees" id="grove-trees"></div>
+        </div>
+        <div class="community" id="community" hidden>
+          <button id="share-comment" type="button">Share in comments</button>
         </div>
         <div class="actions">
           <button id="keep-trimming" class="secondary" type="button">

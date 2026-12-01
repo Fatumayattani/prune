@@ -24,6 +24,21 @@ export function fetchSubmit(req: SubmitReq): Promise<SubmitRsp | undefined> {
   })
 }
 
+/** HTTP status of a body-less POST, or 0 if the server can't be reached. */
+export async function postAction(endpoint: Endpoint): Promise<number> {
+  try {
+    const rsp = await fetch(endpoint, {
+      headers: {Accept: 'application/json'},
+      method: 'POST',
+    })
+    if (!rsp.ok) console.error(`${endpoint}: HTTP status ${rsp.status}`)
+    return rsp.status
+  } catch (err) {
+    console.error(`HTTP error: ${err instanceof Error ? err.message : err}`)
+    return 0
+  }
+}
+
 async function request<T>(
   endpoint: Endpoint,
   init: RequestInit,

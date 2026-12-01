@@ -1,6 +1,11 @@
-import {type Context, context} from '@devvit/web/client'
+import {type Context, context, showToast} from '@devvit/web/client'
 import * as THREE from 'three'
-import type {LeaderboardEntry, Standing} from '../shared/api.ts'
+import {
+  Endpoint,
+  type GroveEntry,
+  type LeaderboardEntry,
+  type Standing,
+} from '../shared/api.ts'
 import {playablePuzzle} from '../shared/post.ts'
 import {
   type Puzzle,
@@ -13,11 +18,18 @@ import {
   OVER_TARGET_PENALTY,
   score,
 } from '../shared/puzzle/score.ts'
+import {sketch} from '../shared/puzzle/sketch.ts'
 import {stars} from '../shared/puzzle/stars.ts'
-import {remainingLeafCount, subtree} from '../shared/tree/cut.ts'
+import {resultText} from '../shared/share.ts'
+import {
+  remainingLeafCount,
+  removedBranches,
+  subtree,
+} from '../shared/tree/cut.ts'
 import {CutHistory} from '../shared/tree/history.ts'
-import {fetchSubmit, fetchToday} from './fetch.ts'
+import {fetchSubmit, fetchToday, postAction} from './fetch.ts'
 import {createStage, type Stage} from './scene/stage.ts'
+import {drawSketch} from './sketch.ts'
 import {buzz, playChime, playSnip, playThud} from './sound.ts'
 import {CutEffects} from './tree/effects.ts'
 import {pickBranch} from './tree/pick.ts'
@@ -75,6 +87,10 @@ const resultCuts = element<HTMLElement>('result-cuts')
 const resultBest = element<HTMLElement>('result-best')
 const resultRank = element<HTMLParagraphElement>('result-rank')
 const resultTop = element<HTMLOListElement>('result-top')
+const groveSection = element<HTMLDivElement>('grove')
+const groveTrees = element<HTMLDivElement>('grove-trees')
+const community = element<HTMLDivElement>('community')
+const shareButton = element<HTMLButtonElement>('share-comment')
 const keepTrimmingButton = element<HTMLButtonElement>('keep-trimming')
 const startOverButton = element<HTMLButtonElement>('start-over')
 
@@ -297,6 +313,8 @@ async function submitResult(): Promise<void> {
     showStanding('Log in to Reddit to join the leaderboard')
     return
   }
+  showGrove(rsp.grove)
+  community.hidden = false
   const place = `#${rsp.rank} of ${rsp.players}`
   const streak = rsp.streak > 1 ? ` · ${rsp.streak}-day streak` : ''
   showStanding(
@@ -306,6 +324,63 @@ async function submitResult(): Promise<void> {
     rsp.top,
     rsp.username,
   )
+}
+
+/** The top players' pruned trees, side by side. */
+function showGrove(grove: readonly GroveEntry[]): void {
+  groveSection.hidden = grove.length === 0 || !puzzle
+  groveTrees.replaceChildren()
+  if (!puzzle) return
+  for (const entry of grove) {
+    const figure = document.createElement('figure')
+    const tree = document.createElement('canvas')
+    const caption = document.createElement('figcaption')
+    const name = document.createElement('span')
+    name.className = 'line'
+    name.textContent = `u/${entry.username}`
+    const points = document.createElement('span')
+    points.className = 'line'
+    points.textContent = `${entry.points} pts`
+    caption.append(name, points)
+    figure.append(tree, caption)
+    groveTrees.append(figure)
+    drawSketch(
+      tree,
+      sketch(puzzle, removedBranches(puzzle.model, entry.cuts)),
+      {padding: 4, outlineWidth: 1, dash: [3, 3]},
+    )
+  }
+}
+
+/** Devvit's toast, or the console when testing outside Reddit. */
+function toast(text: string): void {
+  try {
+    showToast(text)
+  } catch {
+    console.log(text)
+  }
+}
+
+async function shareInComments(): Promise<void> {
+  shareButton.disabled = true
+  const status = await postAction(Endpoint.Comment)
+  if (status === 200 || status === 409) {
+    shareButton.textContent = 'Shared ✓'
+    if (status === 200) toast('Posted your result in the comments')
+    return
+  }
+  // Reddit didn't let us post for them, so hand them the text instead.
+  shareButton.disabled = false
+  const mine = standing?.mine
+  if (!mine || !puzzle) return
+  try {
+    await navigator.clipboard.writeText(
+      resultText(puzzle.number, mine, puzzle.targetCuts),
+    )
+    toast('Copied your result. Paste it in the comments!')
+  } catch {
+    toast("Couldn't share right now")
+  }
 }
 
 function showStanding(
@@ -469,6 +544,7 @@ hintButton.addEventListener('click', () => {
   if (hintOn) hintUsed = true
   refresh()
 })
+shareButton.addEventListener('click', () => void shareInComments())
 keepTrimmingButton.addEventListener('click', () => {
   result.hidden = true
 })
