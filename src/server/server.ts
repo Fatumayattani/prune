@@ -10,18 +10,13 @@ import {
   Endpoint,
   EndpointMethod,
   type ErrorRsp,
-  type GetCounterRsp,
-  type IncCounterReq,
-  type IncCounterRsp,
+  type GetTodayRsp,
+  type SubmitRsp,
 } from '../shared/api.ts'
-import {dbGetCounter, dbIncCounter} from './db.ts'
+import {checkSubmission, todayNumber} from './check.ts'
+import {type Player, recordResult, standing} from './scores.ts'
 
-type AnyRsp =
-  | GetCounterRsp
-  | IncCounterRsp
-  | UiResponse
-  | TriggerResponse
-  | ErrorRsp
+type AnyRsp = GetTodayRsp | SubmitRsp | UiResponse | TriggerResponse | ErrorRsp
 
 export async function onReq(
   reqMsg: IncomingMessage,
@@ -48,11 +43,11 @@ async function route(
     rsp = {error: 'not found', status: 404}
   } else {
     switch (endpoint) {
-      case Endpoint.GetCounter:
-        rsp = await routeGetCounter()
+      case Endpoint.GetToday:
+        rsp = await routeGetToday()
         break
-      case Endpoint.IncCounter:
-        rsp = await routeInc(reqMsg)
+      case Endpoint.Submit:
+        rsp = await routeSubmit(reqMsg)
         break
       case Endpoint.OnMenuNewPost:
         rsp = await routeMenuNewPost()
@@ -70,17 +65,28 @@ async function route(
   writeJson<PartialJsonValue>('status' in rsp ? rsp.status : 200, rsp, rspMsg)
 }
 
-async function routeGetCounter(): Promise<GetCounterRsp> {
-  const t3 = context.postId
-  if (!t3) throw Error('no t3')
-  return {count: await dbGetCounter(t3)}
+async function routeGetToday(): Promise<GetTodayRsp> {
+  return standing(todayNumber(), currentPlayer())
 }
 
-async function routeInc(reqMsg: IncomingMessage): Promise<IncCounterRsp> {
-  const t3 = context.postId
-  if (!t3) throw Error('no t3')
-  const req = await readJson<IncCounterReq>(reqMsg)
-  return {count: await dbIncCounter(t3, req.amount)}
+async function routeSubmit(
+  reqMsg: IncomingMessage,
+): Promise<SubmitRsp | ErrorRsp> {
+  const req = await readJson<unknown>(reqMsg).catch(() => undefined)
+  const checked = checkSubmission(req, todayNumber())
+  if (!checked.ok) return {error: checked.error, status: 400}
+
+  // Logged-out viewers can play, but only Reddit users are ranked.
+  const player = currentPlayer()
+  const official = player
+    ? await recordResult(checked.puzzle, player, checked.result)
+    : false
+  return {...(await standing(checked.puzzle, player)), official}
+}
+
+function currentPlayer(): Player | undefined {
+  const {userId, username} = context
+  return userId && username ? {userId, username} : undefined
 }
 
 async function routeMenuNewPost(): Promise<UiResponse> {

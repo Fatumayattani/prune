@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type {LeaderboardEntry, Standing} from '../shared/api.ts'
 import {
   type Puzzle,
   puzzleForNumber,
@@ -13,6 +14,7 @@ import {
 import {stars} from '../shared/puzzle/stars.ts'
 import {remainingLeafCount, subtree} from '../shared/tree/cut.ts'
 import {CutHistory} from '../shared/tree/history.ts'
+import {fetchSubmit, fetchToday} from './fetch.ts'
 import {createStage, type Stage} from './scene/stage.ts'
 import {buzz, playChime, playSnip, playThud} from './sound.ts'
 import {CutEffects} from './tree/effects.ts'
@@ -25,6 +27,8 @@ import {TreeView} from './tree/view.ts'
 // Tap a branch to select it, tap again to cut. Undo takes back a cut.
 // The Hint shows which leaves stick out, for a 10 point penalty.
 // When the tree fits there's a chime and the result card opens.
+// The first result each day is sent to the server, which replays the cuts,
+// ranks it and keeps the streak. Later rounds that day are practice.
 
 /** How far from a branch a tap still counts, in CSS pixels. */
 const TAP_REACH = 28
@@ -67,6 +71,8 @@ const resultBreakdown = element<HTMLParagraphElement>('result-breakdown')
 const resultKept = element<HTMLElement>('result-kept')
 const resultCuts = element<HTMLElement>('result-cuts')
 const resultBest = element<HTMLElement>('result-best')
+const resultRank = element<HTMLParagraphElement>('result-rank')
+const resultTop = element<HTMLOListElement>('result-top')
 const keepTrimmingButton = element<HTMLButtonElement>('keep-trimming')
 const startOverButton = element<HTMLButtonElement>('start-over')
 
@@ -115,6 +121,10 @@ let hintUsed = false
 let wasFitting = false
 let resultTimer: ReturnType<typeof setTimeout> | undefined
 let flashStarted = -Infinity
+/** The server's latest word on where the player stands. */
+let standing: Standing | undefined
+/** Bumped on every start over, so a slow reply for an old round is dropped. */
+let attempt = 0
 let info = ''
 
 function loadPuzzle(): void {
@@ -153,6 +163,7 @@ function loadPuzzle(): void {
 function startOver(): void {
   if (!puzzle) return
   history = new CutHistory(puzzle.model)
+  attempt += 1
   selected = undefined
   hintOn = false
   hintUsed = false
@@ -203,6 +214,8 @@ function refresh(): void {
     hint.textContent = `Tap again to cut · removes ${before - after} leaves`
   } else if (current.fits) {
     hint.textContent = `It fits! ${percent(current.kept / current.total)} of leaves kept`
+  } else if (count === 0 && playedToday()) {
+    hint.textContent = `Practice round · target ${plural(puzzle.targetCuts, 'cut')}`
   } else if (count === 0) {
     hint.textContent = `Cut until every leaf fits inside the outline · target ${plural(puzzle.targetCuts, 'cut')}`
   } else {
@@ -246,6 +259,68 @@ function showResult(): void {
   resultCuts.textContent = `${final.cuts} (target ${puzzle.targetCuts})`
   resultBest.textContent = `${percent(puzzle.bestKept)} kept`
   result.hidden = false
+  void submitResult()
+}
+
+/** True once the player has an official result for the puzzle on screen. */
+function playedToday(): boolean {
+  return Boolean(standing?.mine && standing.puzzle === puzzle?.number)
+}
+
+/** Sends the round to the server and shows the rank it comes back with. */
+async function submitResult(): Promise<void> {
+  if (!history || !puzzle) return
+  const today = puzzleNumber(new Date())
+  if (puzzle.number < today - 1 || puzzle.number > today) {
+    showStanding('Preview puzzle, not scored')
+    return
+  }
+  showStanding('Saving your result…')
+  const sent = attempt
+  const rsp = await fetchSubmit({
+    puzzle: puzzle.number,
+    cuts: [...history.cuts],
+    hintUsed,
+  })
+  if (sent !== attempt) return
+  if (!rsp) {
+    showStanding("Couldn't reach the leaderboard")
+    return
+  }
+  standing = rsp
+  if (!rsp.mine) {
+    showStanding('Log in to Reddit to join the leaderboard')
+    return
+  }
+  const place = `#${rsp.rank} of ${rsp.players}`
+  const streak = rsp.streak > 1 ? ` · ${rsp.streak}-day streak` : ''
+  showStanding(
+    rsp.official
+      ? `${place} today${streak}`
+      : `Practice round · official score ${rsp.mine.points} (${place})`,
+    rsp.top,
+    rsp.username,
+  )
+}
+
+function showStanding(
+  line: string,
+  top: readonly LeaderboardEntry[] = [],
+  me: string | null = null,
+): void {
+  resultRank.textContent = line
+  resultTop.replaceChildren(
+    ...top.map((entry, index) => {
+      const item = document.createElement('li')
+      const name = document.createElement('span')
+      name.textContent = `${index + 1}. u/${entry.username}`
+      const points = document.createElement('span')
+      points.textContent = String(entry.points)
+      item.append(name, points)
+      item.classList.toggle('me', entry.username === me)
+      return item
+    }),
+  )
 }
 
 /** How the points add up, e.g. "91 leaves kept · −10 extra cuts · −10 hint". */
@@ -413,5 +488,9 @@ function animate(time: number): void {
 
 window.addEventListener('resize', resize)
 loadPuzzle()
+void fetchToday().then(today => {
+  standing = today
+  refresh()
+})
 resize()
 renderer.setAnimationLoop(animate)

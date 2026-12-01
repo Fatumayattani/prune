@@ -1,46 +1,36 @@
 import {
   Endpoint,
-  type GetCounterRsp,
-  type IncCounterReq,
-  type IncCounterRsp,
+  type GetTodayRsp,
+  type SubmitReq,
+  type SubmitRsp,
 } from '../shared/api.ts'
 
-export async function fetchGetCounter(): Promise<GetCounterRsp | undefined> {
-  let rsp
-  try {
-    rsp = await fetch(Endpoint.GetCounter, {
-      headers: {Accept: 'application/json'},
-    })
-  } catch (err) {
-    const msg = `HTTP error: ${err instanceof Error ? err.message : err}`
-    console.error(msg)
-    return
-  }
-
-  if (!rsp.ok) {
-    const text = await rsp.text().catch(() => '')
-    const err = `HTTP status ${rsp.status}: ${rsp.statusText}; ${text}`
-    console.error(err)
-    return
-  }
-
-  return (await rsp.json()) as GetCounterRsp
+/** Today's standing, or undefined if the server can't be reached. */
+export function fetchToday(): Promise<GetTodayRsp | undefined> {
+  return request<GetTodayRsp>(Endpoint.GetToday, {
+    headers: {Accept: 'application/json'},
+  })
 }
 
-export async function fetchIncCounter(
-  amount: number,
-): Promise<IncCounterRsp | undefined> {
-  const req: IncCounterReq = {amount}
+/** Sends a finished attempt to be checked, ranked and saved. */
+export function fetchSubmit(req: SubmitReq): Promise<SubmitRsp | undefined> {
+  return request<SubmitRsp>(Endpoint.Submit, {
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    method: 'POST',
+    body: JSON.stringify(req),
+  })
+}
+
+async function request<T>(
+  endpoint: Endpoint,
+  init: RequestInit,
+): Promise<T | undefined> {
   let rsp
   try {
-    rsp = await fetch(Endpoint.IncCounter, {
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-      },
-      method: 'POST',
-      body: JSON.stringify(req),
-    })
+    rsp = await fetch(endpoint, init)
   } catch (err) {
     const msg = `HTTP error: ${err instanceof Error ? err.message : err}`
     console.error(msg)
@@ -54,5 +44,5 @@ export async function fetchIncCounter(
     return
   }
 
-  return (await rsp.json()) as IncCounterRsp
+  return (await rsp.json()) as T
 }
