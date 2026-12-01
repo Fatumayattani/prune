@@ -1,5 +1,7 @@
+import {type Context, context} from '@devvit/web/client'
 import * as THREE from 'three'
 import type {LeaderboardEntry, Standing} from '../shared/api.ts'
+import {playablePuzzle} from '../shared/post.ts'
 import {
   type Puzzle,
   puzzleForNumber,
@@ -129,7 +131,10 @@ let info = ''
 
 function loadPuzzle(): void {
   const started = performance.now()
-  puzzle = puzzleForNumber(puzzleNumber(new Date()) + dayOffset)
+  // Outside Reddit (local testing) there's no context, so it's today's.
+  const postData = (context as Context | undefined)?.postData
+  const number = playablePuzzle(postData, puzzleNumber(new Date()))
+  puzzle = puzzleForNumber(number + dayOffset)
   const ms = performance.now() - started
 
   if (view) {

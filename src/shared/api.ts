@@ -37,17 +37,44 @@ export type SubmitReq = {puzzle: number; cuts: number[]; hintUsed: boolean}
 /** official is true only for the player's first result on a puzzle. */
 export type SubmitRsp = Standing & {official: boolean}
 
+/** A flat front view of a puzzle for the post preview, in tree units. */
+export type Drawing = {
+  /** The target outline. */
+  outline: [x: number, y: number][]
+  /** Each branch as a line of points with a drawn radius. */
+  branches: [x: number, y: number, radius: number][][]
+  /** Leaf centres, thinned out on big trees. */
+  leaves: [x: number, y: number][]
+  /** Drawn leaf radius. */
+  leafRadius: number
+}
+
+/** What the post shows before the game opens. */
+export type GetPreviewRsp = Drawing & {
+  puzzle: number
+  weekday: string
+  species: string
+  targetCuts: number
+  players: number
+  mine: PlayerResult | null
+  rank: number | null
+}
+
 export type Endpoint = (typeof Endpoint)[keyof typeof Endpoint]
 export const Endpoint = {
   GetToday: 'api/today',
+  GetPreview: 'api/preview',
   Submit: 'api/submit',
+  OnDailyPost: 'internal/cron/daily-post',
   OnAppInstall: 'internal/on/app/install',
   OnMenuNewPost: 'internal/on/menu/new-post',
 } as const
 
 export const EndpointMethod = {
   [Endpoint.GetToday]: 'GET',
+  [Endpoint.GetPreview]: 'GET',
   [Endpoint.Submit]: 'POST',
+  [Endpoint.OnDailyPost]: 'POST',
   [Endpoint.OnAppInstall]: 'POST',
   [Endpoint.OnMenuNewPost]: 'POST',
 } as const satisfies {[endpoint: string]: 'GET' | 'POST'}
