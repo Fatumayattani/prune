@@ -15,8 +15,8 @@
   "menu": {
     "items": [
       {
-        "label": "[prunedaily] New Post",
-        "description": "Create a new prunedaily post.",
+        "label": "Post today's Prune",
+        "description": "Posts today's puzzle, or opens it if it's already up.",
         "location": "subreddit",
         "endpoint": "/internal/on/menu/new-post"
       }
@@ -30,5 +30,13 @@
   },
   "dev": {
     "subreddit": "prunedaily_dev"
+  },
+  "scheduler": {
+    "tasks": {
+      "daily-post": {
+        "endpoint": "/internal/cron/daily-post",
+        "cron": "5 * * * *"
+      }
+    }
   }
 }

@@ -10,22 +10,12 @@ import {
   leafQuads,
   type TreeModel,
 } from '../../shared/tree/model.ts'
+import {thickness} from '../../shared/tree/thickness.ts'
 import type {Point, Target} from './pick.ts'
 import {ringsTexture} from './rings.ts'
 import {stumpPose} from './stump.ts'
 import {barkTextures, leafTexture} from './textures.ts'
 import {addWind} from './wind.ts'
-
-/**
- * Drawn thickness multiplier by branch level, so trunks look like bonsai.
- * Only affects drawing: tree shapes, puzzles and scoring are unchanged.
- */
-const THICKNESS = [1.9, 1.4, 1.15, 1]
-
-/** How much thicker a branch at this level is drawn than generated. */
-export function thickness(level: number): number {
-  return THICKNESS[level] ?? 1
-}
 
 const HIGHLIGHT = 0xff5a3c
 /** Tint for leaves that stick out of the target shape. */

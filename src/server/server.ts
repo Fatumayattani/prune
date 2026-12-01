@@ -1,6 +1,6 @@
 import {once} from 'node:events'
 import type {IncomingMessage, ServerResponse} from 'node:http'
-import {context, reddit} from '@devvit/web/server'
+import {context} from '@devvit/web/server'
 import type {
   PartialJsonValue,
   TriggerResponse,
@@ -10,13 +10,23 @@ import {
   Endpoint,
   EndpointMethod,
   type ErrorRsp,
+  type GetPreviewRsp,
   type GetTodayRsp,
   type SubmitRsp,
 } from '../shared/api.ts'
-import {checkSubmission, todayNumber} from './check.ts'
+import {playablePuzzle} from '../shared/post.ts'
+import {cachedPuzzle, checkSubmission, todayNumber} from './check.ts'
+import {postPuzzle} from './posts.ts'
+import {drawing} from './preview.ts'
 import {type Player, recordResult, standing} from './scores.ts'
 
-type AnyRsp = GetTodayRsp | SubmitRsp | UiResponse | TriggerResponse | ErrorRsp
+type AnyRsp =
+  | GetTodayRsp
+  | GetPreviewRsp
+  | SubmitRsp
+  | UiResponse
+  | TriggerResponse
+  | ErrorRsp
 
 export async function onReq(
   reqMsg: IncomingMessage,
@@ -46,8 +56,14 @@ async function route(
       case Endpoint.GetToday:
         rsp = await routeGetToday()
         break
+      case Endpoint.GetPreview:
+        rsp = await routeGetPreview()
+        break
       case Endpoint.Submit:
         rsp = await routeSubmit(reqMsg)
+        break
+      case Endpoint.OnDailyPost:
+        rsp = await routeDailyPost()
         break
       case Endpoint.OnMenuNewPost:
         rsp = await routeMenuNewPost()
@@ -65,8 +81,29 @@ async function route(
   writeJson<PartialJsonValue>('status' in rsp ? rsp.status : 200, rsp, rspMsg)
 }
 
+/** The puzzle this post plays right now. */
+function currentPuzzle(): number {
+  return playablePuzzle(context.postData, todayNumber())
+}
+
 async function routeGetToday(): Promise<GetTodayRsp> {
-  return standing(todayNumber(), currentPlayer())
+  return standing(currentPuzzle(), currentPlayer())
+}
+
+async function routeGetPreview(): Promise<GetPreviewRsp> {
+  const number = currentPuzzle()
+  const puzzle = cachedPuzzle(number)
+  const {players, mine, rank} = await standing(number, currentPlayer())
+  return {
+    ...drawing(number),
+    puzzle: number,
+    weekday: puzzle.weekday,
+    species: puzzle.species,
+    targetCuts: puzzle.targetCuts,
+    players,
+    mine,
+    rank,
+  }
 }
 
 async function routeSubmit(
@@ -89,16 +126,26 @@ function currentPlayer(): Player | undefined {
   return userId && username ? {userId, username} : undefined
 }
 
+/** Runs every hour; only the first run after midnight UTC posts. */
+async function routeDailyPost(): Promise<TriggerResponse> {
+  await postPuzzle(todayNumber())
+  return {}
+}
+
 async function routeMenuNewPost(): Promise<UiResponse> {
-  const post = await reddit.submitCustomPost({title: context.appSlug})
+  const number = todayNumber()
+  const post = await postPuzzle(number)
+  const text = post.created
+    ? `Posted Prune #${number}.`
+    : `Prune #${number} is already posted.`
   return {
-    showToast: {text: `Post ${post.id} created.`, appearance: 'success'},
+    showToast: {text, appearance: 'success'},
     navigateTo: post.url,
   }
 }
 
 async function routeAppInstall(): Promise<TriggerResponse> {
-  await reddit.submitCustomPost({title: context.appSlug})
+  await postPuzzle(todayNumber())
   return {}
 }
 

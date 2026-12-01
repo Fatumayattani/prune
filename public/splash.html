@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Splash</title>
+    <title>Prune</title>
     <link rel="modulepreload" href="splash.js">
     <style>
     body {
@@ -11,20 +11,69 @@
       width: 100dvw;
       height: 100dvh;
       overflow: hidden;
-      display: grid;
-      place-items: center;
+      font-family: system-ui, sans-serif;
+      color: #2b2620;
+      background: #efe8da;
     }
     main {
       display: grid;
-      gap: 1rem;
+      grid-template-rows: 1fr auto;
+      height: 100%;
+    }
+    #preview {
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+    }
+    footer {
+      display: grid;
+      gap: 4px;
       justify-items: center;
+      padding: 8px 16px 16px;
+      text-align: center;
+    }
+    h1 {
+      margin: 0;
+      font-size: 24px;
+    }
+    p {
+      margin: 0;
+      font-size: 14px;
+    }
+    #meta {
+      opacity: 0.75;
+    }
+    #standing {
+      font-weight: 600;
+    }
+    #standing:empty {
+      display: none;
+    }
+    #start-btn {
+      min-width: 160px;
+      min-height: 44px;
+      margin-top: 8px;
+      padding: 0 24px;
+      font: inherit;
+      font-size: 17px;
+      font-weight: 700;
+      color: #faf7f0;
+      background: #2f5d2a;
+      border: 0;
+      border-radius: 999px;
+      cursor: pointer;
     }
     </style>
   </head>
   <body>
     <main>
-      <img src="/snoo.png" width="201" height="200" alt="Snoo">
-      <button id="start-btn" type="button">Start</button>
+      <canvas id="preview" aria-hidden="true"></canvas>
+      <footer>
+        <h1 id="title">Prune</h1>
+        <p id="meta">Snip the bonsai until every leaf fits the outline</p>
+        <p id="standing"></p>
+        <button id="start-btn" type="button">Play</button>
+      </footer>
     </main>
     <script src="splash.js" type="module"></script>
   </body>

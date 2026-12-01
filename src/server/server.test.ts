@@ -2,18 +2,21 @@ import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
 import type {AddressInfo, Server} from 'node:net'
 import {after, before, beforeEach, test} from 'node:test'
-import {type Context, redis, runWithContext} from '@devvit/web/server'
+import {type Context, reddit, redis, runWithContext} from '@devvit/web/server'
 import {
   Endpoint,
   type ErrorRsp,
+  type GetPreviewRsp,
   type GetTodayRsp,
   type SubmitReq,
   type SubmitRsp,
 } from '../shared/api.ts'
 import {cachedPuzzle, todayNumber} from './check.ts'
+import {MAX_LEAVES} from './preview.ts'
 import {onReq} from './server.ts'
 
 // A small in-memory Redis covering the calls the server makes.
+const strings = new Map<string, string>()
 const hashes = new Map<string, Map<string, string>>()
 const zsets = new Map<string, Map<string, number>>()
 function hash(key: string): Map<string, string> {
@@ -34,6 +37,8 @@ function zset(key: string): Map<string, number> {
 }
 
 const MOCKED = [
+  'get',
+  'set',
   'hSetNX',
   'hGet',
   'hGetAll',
@@ -46,10 +51,26 @@ const original = Object.fromEntries(
   MOCKED.map(name => [name, redis[name].bind(redis)]),
 )
 
+const submitCustomPost = reddit.submitCustomPost.bind(reddit)
+/** Every post the server tried to create, newest last. */
+const posted: Parameters<typeof reddit.submitCustomPost>[0][] = []
+
 let server: Server
 let serverURL: string
 
 before(async () => {
+  redis.get = async key => strings.get(key)
+  redis.set = async (key, value) => {
+    strings.set(key, value)
+    return 'OK'
+  }
+  reddit.submitCustomPost = async opts => {
+    posted.push(opts)
+    const id = `t3_post${posted.length}`
+    return {id, url: `https://reddit.com/r/test/comments/${id}`} as Awaited<
+      ReturnType<typeof reddit.submitCustomPost>
+    >
+  }
   redis.hSetNX = async (key, field, value) => {
     if (hash(key).has(field)) return 0
     hash(key).set(field, value)
@@ -79,14 +100,17 @@ before(async () => {
     return all.slice(+start, +stop + 1)
   }
 
-  // Tests pick the player with headers; no header means logged out.
+  // Tests pick the player and the post's puzzle with headers. No user
+  // header means logged out; no puzzle header means a post without data.
   server = createServer(async (req, rsp) => {
     const userId = req.headers['x-user-id']
     const username = req.headers['x-username']
+    const puzzle = req.headers['x-post-puzzle']
     await runWithContext(
       {
         appName: 'prunedaily',
         postId: 't3_123',
+        postData: puzzle ? {puzzle: Number(puzzle)} : undefined,
         userId,
         username,
       } as unknown as Context,
@@ -102,6 +126,7 @@ before(async () => {
 
 after(async () => {
   Object.assign(redis, original)
+  reddit.submitCustomPost = submitCustomPost
   if (!server.listening) return
   await new Promise<void>((resolve, reject) => {
     server.close(err => (err ? reject(err) : resolve()))
@@ -109,8 +134,10 @@ after(async () => {
 })
 
 beforeEach(() => {
+  strings.clear()
   hashes.clear()
   zsets.clear()
+  posted.length = 0
 })
 
 const ALICE = {'x-user-id': 't2_alice', 'x-username': 'alice'}
@@ -241,4 +268,56 @@ test('404', async () => {
     error: 'not found',
     status: 404,
   })
+})
+
+test('the daily job posts each puzzle once', async () => {
+  for (let run = 0; run < 3; run++) {
+    const rsp = await fetch(`${serverURL}/${Endpoint.OnDailyPost}`, {
+      method: 'POST',
+    })
+    assert.equal(rsp.status, 200)
+  }
+  assert.equal(posted.length, 1)
+  assert.deepEqual(posted[0]?.postData, {puzzle: todayNumber()})
+  assert.match(posted[0]?.title ?? '', new RegExp(`^Prune #${todayNumber()} `))
+})
+
+test('the menu item opens the existing post instead of a duplicate', async () => {
+  const first = await fetch(`${serverURL}/${Endpoint.OnMenuNewPost}`, {
+    method: 'POST',
+  })
+  const second = await fetch(`${serverURL}/${Endpoint.OnMenuNewPost}`, {
+    method: 'POST',
+  })
+  const a = await first.json()
+  const b = await second.json()
+  assert.equal(posted.length, 1)
+  assert.equal(a.navigateTo, b.navigateTo)
+  assert.match(b.showToast.text, /already posted/)
+})
+
+test('preview draws the post puzzle and who has played', async () => {
+  const yesterday = todayNumber() - 1
+  await submit(solved(yesterday))
+  const rsp = await fetch(`${serverURL}/${Endpoint.GetPreview}`, {
+    headers: {...ALICE, 'x-post-puzzle': String(yesterday)},
+  })
+  assert.equal(rsp.status, 200)
+  const body: GetPreviewRsp = await rsp.json()
+  const puzzle = cachedPuzzle(yesterday)
+  assert.equal(body.puzzle, yesterday)
+  assert.equal(body.targetCuts, puzzle.targetCuts)
+  assert.equal(body.players, 1)
+  assert.equal(body.rank, 1)
+  assert.equal(body.outline.length, puzzle.shape.points.length)
+  assert.equal(body.branches.length, puzzle.model.branches.length)
+  assert.ok(body.leaves.length > 0 && body.leaves.length <= MAX_LEAVES)
+})
+
+test('an old post plays today', async () => {
+  const rsp = await fetch(`${serverURL}/${Endpoint.GetToday}`, {
+    headers: {...ALICE, 'x-post-puzzle': '1'},
+  })
+  const body: GetTodayRsp = await rsp.json()
+  assert.equal(body.puzzle, todayNumber())
 })
