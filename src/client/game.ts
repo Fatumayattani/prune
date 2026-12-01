@@ -1,4 +1,4 @@
-import {type Context, context, showToast} from '@devvit/web/client'
+import {type Context, context, navigateTo, showToast} from '@devvit/web/client'
 import * as THREE from 'three'
 import {
   Endpoint,
@@ -52,9 +52,13 @@ const TAP_SLOP = 10
 const RESULT_DELAY_MS = 1100
 /** How long the outline glows green when the tree fits. */
 const FLASH_MS = 1200
-/** Screen space kept clear for the title (top) and controls (bottom). */
+/** Fallback clearances before the title and controls have been laid out. */
 const TOP_CLEARANCE_PX = 64
 const BOTTOM_CLEARANCE_PX = 140
+/** Gap kept between the tree and the title or the controls. */
+const FRAME_GAP_PX = 12
+/** Remembers that this browser has seen the how-to-play card. */
+const INTRO_SEEN_KEY = 'prune:intro-seen'
 
 const INK = new THREE.Color(0x2b2620)
 const SUCCESS = new THREE.Color(0x3d8b3d)
@@ -69,13 +73,16 @@ function element<T extends HTMLElement>(id: string): T {
 
 const canvas = element<HTMLCanvasElement>('scene')
 const title = element<HTMLParagraphElement>('title')
-const stats = element<HTMLPreElement>('stats')
 const hint = element<HTMLParagraphElement>('hint')
 const undoButton = element<HTMLButtonElement>('undo')
 const cutsLabel = element<HTMLSpanElement>('cuts')
 const doneButton = element<HTMLButtonElement>('done')
 const hintButton = element<HTMLButtonElement>('hint-button')
-const nextDayButton = element<HTMLButtonElement>('next-day')
+const hud = element<HTMLDivElement>('hud')
+const helpButton = element<HTMLButtonElement>('help')
+const intro = element<HTMLDivElement>('intro')
+const introStartButton = element<HTMLButtonElement>('intro-start')
+const resultCard = element<HTMLDivElement>('result-card')
 const result = element<HTMLDivElement>('result')
 const resultTitle = element<HTMLHeadingElement>('result-title')
 const resultStars = element<HTMLParagraphElement>('result-stars')
@@ -91,11 +98,23 @@ const groveSection = element<HTMLDivElement>('grove')
 const groveTrees = element<HTMLDivElement>('grove-trees')
 const community = element<HTMLDivElement>('community')
 const shareButton = element<HTMLButtonElement>('share-comment')
+const joinPrompt = element<HTMLDivElement>('join-prompt')
+const joinText = element<HTMLParagraphElement>('join-text')
+const joinButton = element<HTMLButtonElement>('join')
 const keepTrimmingButton = element<HTMLButtonElement>('keep-trimming')
 const startOverButton = element<HTMLButtonElement>('start-over')
 
+/** The subreddit this post is in; undefined when testing outside Reddit. */
+const subreddit = (context as Context | undefined)?.subredditName
+
+// Phones get fewer pixels and a smaller shadow map: they look nearly the
+// same on a small screen and keep the frame rate up.
+const touchScreen = window.matchMedia('(pointer: coarse)').matches
+const reduceMotion = window.matchMedia(
+  '(prefers-reduced-motion: reduce)',
+).matches
 const renderer = new THREE.WebGLRenderer({antialias: true, canvas})
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, touchScreen ? 1.5 : 2))
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
 renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -118,15 +137,13 @@ keyLight.position.set(-40, 60, 50)
 scene.add(keyLight)
 const lamp = new THREE.DirectionalLight(0xfff1dc, 1.4)
 lamp.castShadow = true
-lamp.shadow.mapSize.set(2048, 2048)
+lamp.shadow.mapSize.setScalar(touchScreen ? 1024 : 2048)
 lamp.shadow.bias = -0.0005
 lamp.shadow.normalBias = 0.02
 scene.add(lamp, lamp.target)
 
 const effects = new CutEffects(scene, playThud)
 
-/** Debug only: lets the Next day button preview future puzzles. */
-let dayOffset = 0
 let puzzle: Puzzle | undefined
 let view: TreeView | undefined
 let history: CutHistory | undefined
@@ -143,15 +160,11 @@ let flashStarted = -Infinity
 let standing: Standing | undefined
 /** Bumped on every start over, so a slow reply for an old round is dropped. */
 let attempt = 0
-let info = ''
 
 function loadPuzzle(): void {
-  const started = performance.now()
   // Outside Reddit (local testing) there's no context, so it's today's.
   const postData = (context as Context | undefined)?.postData
-  const number = playablePuzzle(postData, puzzleNumber(new Date()))
-  puzzle = puzzleForNumber(number + dayOffset)
-  const ms = performance.now() - started
+  puzzle = puzzleForNumber(playablePuzzle(postData, puzzleNumber(new Date())))
 
   if (view) {
     scene.remove(view)
@@ -176,7 +189,6 @@ function loadPuzzle(): void {
   detail.textContent = `${puzzle.weekday} · ${SPECIES_NAMES[puzzle.species]}`
   title.append(name, detail)
 
-  info = `${puzzle.date} · built in ${ms.toFixed(0)} ms`
   startOver()
   frameCamera()
 }
@@ -197,14 +209,12 @@ function startOver(): void {
 /** Redraws the tree and updates the text and buttons to match the state. */
 function refresh(): void {
   if (!view || !history || !puzzle) return
-  const started = performance.now()
   const selection =
     selected === undefined ? new Set<number>() : subtree(view.model, selected)
   const outside = hintOn
     ? leavesOutside(view.model, history.removed, puzzle.shape)
     : new Set<number>()
   view.show(history.removed, selection, history.cuts, outside)
-  const ms = performance.now() - started
 
   const current = score(
     view.model,
@@ -242,7 +252,6 @@ function refresh(): void {
   } else {
     hint.textContent = `${plural(current.outside, 'leaf', 'leaves')} still outside`
   }
-  stats.textContent = `${info}\nrebuilt in ${ms.toFixed(0)} ms`
 }
 
 /** The moment the tree first fits: chime, green outline, then the result. */
@@ -280,7 +289,38 @@ function showResult(): void {
   resultCuts.textContent = `${final.cuts} (target ${puzzle.targetCuts})`
   resultBest.textContent = `${percent(puzzle.bestKept)} kept`
   result.hidden = false
+  resultCard.scrollTop = 0
+  resultCard.focus()
   void submitResult()
+}
+
+function hideResult(): void {
+  result.hidden = true
+  canvas.focus()
+}
+
+/** The how-to-play card. Opens by itself the first time, then from "?". */
+function showIntro(): void {
+  intro.hidden = false
+  introStartButton.focus()
+}
+
+function hideIntro(): void {
+  intro.hidden = true
+  try {
+    localStorage.setItem(INTRO_SEEN_KEY, '1')
+  } catch {
+    // Storage can be blocked in embedded views; the card just shows again.
+  }
+  canvas.focus()
+}
+
+function introSeen(): boolean {
+  try {
+    return localStorage.getItem(INTRO_SEEN_KEY) === '1'
+  } catch {
+    return false
+  }
 }
 
 /** True once the player has an official result for the puzzle on screen. */
@@ -315,6 +355,7 @@ async function submitResult(): Promise<void> {
   }
   showGrove(rsp.grove)
   community.hidden = false
+  joinPrompt.hidden = !subreddit
   const place = `#${rsp.rank} of ${rsp.players}`
   const streak = rsp.streak > 1 ? ` · ${rsp.streak}-day streak` : ''
   showStanding(
@@ -493,16 +534,19 @@ function frameCamera(): void {
   const size = box.getSize(new THREE.Vector3())
   const center = box.getCenter(new THREE.Vector3())
   const height = Math.max(1, canvas.clientHeight)
-  const usable = Math.max(
-    0.3,
-    (height - TOP_CLEARANCE_PX - BOTTOM_CLEARANCE_PX) / height,
-  )
+  // Measure the title and controls so the tree uses all the space between.
+  const titleBottom = title.getBoundingClientRect().bottom
+  const hudTop = hud.getBoundingClientRect().top
+  const top = titleBottom > 0 ? titleBottom + FRAME_GAP_PX : TOP_CLEARANCE_PX
+  const bottom =
+    hudTop > 0 ? height - hudTop + FRAME_GAP_PX : BOTTOM_CLEARANCE_PX
+  const usable = Math.max(0.3, (height - top - bottom) / height)
   const halfFov = THREE.MathUtils.degToRad(camera.fov / 2)
   const fit = Math.max(size.y / usable, size.x / (camera.aspect * 0.92))
   const distance = fit / (2 * Math.tan(halfFov)) + size.z / 2
   // Shift the view so the box sits in the middle of the usable area.
   const worldPerPixel = (2 * distance * Math.tan(halfFov)) / height
-  const shift = ((BOTTOM_CLEARANCE_PX - TOP_CLEARANCE_PX) / 2) * worldPerPixel
+  const shift = ((bottom - top) / 2) * worldPerPixel
   camera.position.set(center.x, center.y - shift, center.z + distance * 1.05)
   camera.lookAt(center.x, center.y - shift, center.z)
 }
@@ -545,20 +589,31 @@ hintButton.addEventListener('click', () => {
   refresh()
 })
 shareButton.addEventListener('click', () => void shareInComments())
-keepTrimmingButton.addEventListener('click', () => {
-  result.hidden = true
-})
+keepTrimmingButton.addEventListener('click', hideResult)
 startOverButton.addEventListener('click', startOver)
-nextDayButton.addEventListener('click', () => {
-  dayOffset += 1
-  loadPuzzle()
+helpButton.addEventListener('click', showIntro)
+introStartButton.addEventListener('click', hideIntro)
+
+// Reddit can't join a subreddit for the player, so send them to its page,
+// where Reddit's own Join button is.
+joinText.textContent = "A new tree grows every day. Don't miss one."
+joinButton.textContent = `Join r/${subreddit}`
+joinButton.addEventListener('click', () => {
+  if (subreddit) navigateTo(`https://www.reddit.com/r/${subreddit}/`)
+})
+
+window.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return
+  if (!intro.hidden) hideIntro()
+  else if (!result.hidden) hideResult()
 })
 
 let lastFrame = 0
 function animate(time: number): void {
   const dt = lastFrame === 0 ? 0 : (time - lastFrame) / 1000
   lastFrame = time
-  view?.update(time / 1000)
+  // Wind sway is decoration, so it stops for players who ask for less motion.
+  view?.update(reduceMotion ? 0 : time / 1000)
   effects.update(dt)
   if (stage) {
     const t = Math.min(1, (performance.now() - flashStarted) / FLASH_MS)
@@ -575,3 +630,4 @@ void fetchToday().then(today => {
 })
 resize()
 renderer.setAnimationLoop(animate)
+if (!introSeen()) showIntro()
