@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {generateTree} from '../tree/model.ts'
 import {treeOptions} from '../tree/species.ts'
-import {leafCenter, OVER_TARGET_PENALTY, score} from './score.ts'
+import {HINT_PENALTY, leafCenter, OVER_TARGET_PENALTY, score} from './score.ts'
 import {contains, ellipse, type Shape} from './shape.ts'
 
 const square: Shape = {
@@ -92,4 +92,10 @@ test('cutting everything fits but keeps nothing', () => {
   assert.equal(result.kept, 0)
   assert.equal(result.fits, true)
   assert.equal(result.points, 0)
+})
+
+test('using the hint costs points', () => {
+  const without = score(model, [], bigShape())
+  const withHint = score(model, [], bigShape(), undefined, true)
+  assert.equal(without.points - withHint.points, HINT_PENALTY)
 })

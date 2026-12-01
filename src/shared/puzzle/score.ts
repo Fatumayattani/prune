@@ -8,6 +8,8 @@ import {contains, type Point2, type Shape} from './shape.ts'
 
 /** Points lost for every cut over the target number of cuts. */
 export const OVER_TARGET_PENALTY = 5
+/** Points lost for turning on the hint that shows which leaves stick out. */
+export const HINT_PENALTY = 10
 
 export type Score = {
   /** Leaves still on the tree. */
@@ -20,6 +22,7 @@ export type Score = {
   readonly fits: boolean
   readonly cuts: number
   readonly targetCuts: number | undefined
+  readonly hintUsed: boolean
   /** 0 to 100. Zero until the tree fits. */
   readonly points: number
 }
@@ -84,6 +87,7 @@ export function score(
   cuts: readonly number[],
   shape: Shape,
   targetCuts?: number,
+  hintUsed: boolean = false,
 ): Score {
   const removed = removedBranches(model, cuts)
   const total = model.leaves.length
@@ -97,7 +101,9 @@ export function score(
       targetCuts === undefined ? 0 : Math.max(0, cuts.length - targetCuts)
     points = Math.max(
       0,
-      Math.round((kept / total) * 100) - overTarget * OVER_TARGET_PENALTY,
+      Math.round((kept / total) * 100) -
+        overTarget * OVER_TARGET_PENALTY -
+        (hintUsed ? HINT_PENALTY : 0),
     )
   }
 
@@ -108,6 +114,7 @@ export function score(
     fits,
     cuts: cuts.length,
     targetCuts,
+    hintUsed,
     points,
   }
 }

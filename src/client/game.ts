@@ -5,9 +5,10 @@ import {
   puzzleNumber,
 } from '../shared/puzzle/daily.ts'
 import {leavesOutside, score} from '../shared/puzzle/score.ts'
+import {stars} from '../shared/puzzle/stars.ts'
 import {remainingLeafCount, subtree} from '../shared/tree/cut.ts'
 import {CutHistory} from '../shared/tree/history.ts'
-import {buzz, playSnip, playThud} from './sound.ts'
+import {buzz, playChime, playSnip, playThud} from './sound.ts'
 import {CutEffects} from './tree/effects.ts'
 import {outlineMesh} from './tree/outline.ts'
 import {pickBranch} from './tree/pick.ts'
@@ -17,12 +18,20 @@ import {TreeView} from './tree/view.ts'
 // Today's puzzle: cut branches until every leaf is inside the shape, keeping
 // as many leaves as you can, ideally within the target number of cuts.
 // Tap a branch to select it, tap again to cut. Undo takes back a cut.
-// When the tree fits, Done shows the result.
+// The Hint shows which leaves stick out, for a 10 point penalty.
+// When the tree fits there's a chime and the result card opens.
 
 /** How far from a branch a tap still counts, in CSS pixels. */
 const TAP_REACH = 28
 /** A press that moves further than this is a drag, not a tap. */
 const TAP_SLOP = 10
+/** Wait for the cut branch to finish falling before showing the result. */
+const RESULT_DELAY_MS = 1100
+/** How long the outline glows green when the tree fits. */
+const FLASH_MS = 1200
+
+const INK = new THREE.Color(0x2b2620)
+const SUCCESS = new THREE.Color(0x3d8b3d)
 
 const SPECIES_NAMES = {oak: 'Oak', ash: 'Ash', aspen: 'Aspen', pine: 'Pine'}
 
@@ -39,9 +48,12 @@ const hint = element<HTMLParagraphElement>('hint')
 const undoButton = element<HTMLButtonElement>('undo')
 const cutsLabel = element<HTMLSpanElement>('cuts')
 const doneButton = element<HTMLButtonElement>('done')
+const hintButton = element<HTMLButtonElement>('hint-button')
 const nextDayButton = element<HTMLButtonElement>('next-day')
 const result = element<HTMLDivElement>('result')
 const resultTitle = element<HTMLHeadingElement>('result-title')
+const resultStars = element<HTMLParagraphElement>('result-stars')
+const resultNote = element<HTMLParagraphElement>('result-note')
 const resultPoints = element<HTMLParagraphElement>('result-points')
 const resultKept = element<HTMLElement>('result-kept')
 const resultCuts = element<HTMLElement>('result-cuts')
@@ -82,8 +94,17 @@ let dayOffset = 0
 let puzzle: Puzzle | undefined
 let view: TreeView | undefined
 let history: CutHistory | undefined
-let outline: THREE.Mesh | undefined
+let outline:
+  | THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
+  | undefined
 let selected: number | undefined
+/** Whether amber tinting is on right now. */
+let hintOn = false
+/** Whether the hint was used at all this attempt (it still costs points). */
+let hintUsed = false
+let wasFitting = false
+let resultTimer: ReturnType<typeof setTimeout> | undefined
+let flashStarted = -Infinity
 let info = ''
 
 function loadPuzzle(): void {
@@ -122,6 +143,10 @@ function startOver(): void {
   if (!puzzle) return
   history = new CutHistory(puzzle.model)
   selected = undefined
+  hintOn = false
+  hintUsed = false
+  wasFitting = false
+  clearTimeout(resultTimer)
   result.hidden = true
   refresh()
 }
@@ -132,7 +157,9 @@ function refresh(): void {
   const started = performance.now()
   const selection =
     selected === undefined ? new Set<number>() : subtree(view.model, selected)
-  const outside = leavesOutside(view.model, history.removed, puzzle.shape)
+  const outside = hintOn
+    ? leavesOutside(view.model, history.removed, puzzle.shape)
+    : new Set<number>()
   view.show(history.removed, selection, history.cuts, outside)
   const ms = performance.now() - started
 
@@ -141,12 +168,20 @@ function refresh(): void {
     history.cuts,
     puzzle.shape,
     puzzle.targetCuts,
+    hintUsed,
   )
   const count = history.cuts.length
   cutsLabel.textContent = `${count} / ${puzzle.targetCuts} cuts`
   cutsLabel.classList.toggle('over', count > puzzle.targetCuts)
   undoButton.disabled = count === 0
   doneButton.hidden = !current.fits
+  hintButton.hidden = current.fits
+  hintButton.textContent = hintOn ? 'Hide hint' : 'Hint −10'
+  hintButton.setAttribute('aria-pressed', String(hintOn))
+
+  if (current.fits && !wasFitting && count > 0) celebrate()
+  if (!current.fits) clearTimeout(resultTimer)
+  wasFitting = current.fits
 
   if (selected !== undefined) {
     const before = remainingLeafCount(view.model, history.removed)
@@ -158,11 +193,19 @@ function refresh(): void {
   } else if (current.fits) {
     hint.textContent = `It fits! ${percent(current.kept / current.total)} of leaves kept`
   } else if (count === 0) {
-    hint.textContent = `Trim the amber leaves to fit the shape · target ${plural(puzzle.targetCuts, 'cut')}`
+    hint.textContent = `Cut until every leaf fits inside the outline · target ${plural(puzzle.targetCuts, 'cut')}`
   } else {
     hint.textContent = `${plural(current.outside, 'leaf', 'leaves')} still outside`
   }
   stats.textContent = `${info}\nrebuilt in ${ms.toFixed(0)} ms`
+}
+
+/** The moment the tree first fits: chime, green outline, then the result. */
+function celebrate(): void {
+  playChime()
+  flashStarted = performance.now()
+  clearTimeout(resultTimer)
+  resultTimer = setTimeout(showResult, RESULT_DELAY_MS)
 }
 
 function showResult(): void {
@@ -172,15 +215,33 @@ function showResult(): void {
     history.cuts,
     puzzle.shape,
     puzzle.targetCuts,
+    hintUsed,
   )
   if (!final.fits) return
-  resultTitle.textContent =
-    final.cuts <= puzzle.targetCuts ? 'Beautifully pruned' : 'It fits!'
+  const earned = stars(final, puzzle.bestKept)
+  resultTitle.textContent = ['', 'It fits!', 'Nicely pruned', 'Masterful'][
+    earned
+  ] as string
+  resultStars.textContent = '★'.repeat(earned) + '☆'.repeat(3 - earned)
+  resultStars.setAttribute('aria-label', `${earned} of 3 stars`)
+  const beatGardener =
+    earned >= 2 && final.kept / final.total > puzzle.bestKept + 0.005
+  resultNote.textContent = beatGardener
+    ? "You kept more leaves than the gardener's cut!"
+    : nextStarTip(earned, final.hintUsed)
   resultPoints.textContent = String(final.points)
   resultKept.textContent = percent(final.kept / final.total)
   resultCuts.textContent = `${final.cuts} (target ${puzzle.targetCuts})`
-  resultBest.textContent = `about ${percent(puzzle.bestKept)} kept`
+  resultBest.textContent = `${percent(puzzle.bestKept)} kept`
   result.hidden = false
+}
+
+/** One line telling the player how to earn the next star. */
+function nextStarTip(earned: number, usedHint: boolean): string {
+  if (earned === 1) return 'Fit it within the target cuts for another star'
+  if (earned === 2 && usedHint) return 'Solve it without the hint for 3 stars'
+  if (earned === 2) return 'Keep more leaves for the third star'
+  return 'As good as it gets. Come back tomorrow!'
 }
 
 function percent(share: number): string {
@@ -274,6 +335,11 @@ undoButton.addEventListener('click', () => {
   refresh()
 })
 doneButton.addEventListener('click', showResult)
+hintButton.addEventListener('click', () => {
+  hintOn = !hintOn
+  if (hintOn) hintUsed = true
+  refresh()
+})
 keepTrimmingButton.addEventListener('click', () => {
   result.hidden = true
 })
@@ -289,6 +355,10 @@ function animate(time: number): void {
   lastFrame = time
   view?.update(time / 1000)
   effects.update(dt)
+  if (outline) {
+    const t = Math.min(1, (performance.now() - flashStarted) / FLASH_MS)
+    outline.material.color.copy(SUCCESS).lerp(INK, t)
+  }
   renderer.render(scene, camera)
 }
 

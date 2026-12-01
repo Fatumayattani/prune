@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {puzzleForNumber, puzzleNumber} from './daily.ts'
+import {MIN_TARGET_CUTS, puzzleForNumber, puzzleNumber} from './daily.ts'
 import {fitsShape, score} from './score.ts'
 
 test('puzzle numbers count days from the first puzzle (UTC)', () => {
@@ -22,7 +22,7 @@ test('four months of puzzles are all solvable within their target', () => {
   for (let n = 1; n <= 120; n++) {
     const puzzle = puzzleForNumber(n)
     const {model, shape, solution, targetCuts} = puzzle
-    assert.ok(targetCuts >= 1, `#${n} needs at least one cut`)
+    assert.ok(targetCuts >= MIN_TARGET_CUTS, `#${n} needs at least 2 cuts`)
     assert.equal(solution.length, targetCuts)
 
     const result = score(model, solution, shape, targetCuts)
