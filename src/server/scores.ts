@@ -1,16 +1,23 @@
 // Results, leaderboards and streaks in Redis.
 //   results:<puzzle>  hash   userId -> PlayerResult JSON (first one wins)
+//   cuts:<puzzle>     hash   username -> cut branch ids JSON, for the grove
 //   board:<puzzle>    zset   username -> points
 //   player:<userId>   hash   last puzzle solved, streak, best streak
 
 import {redis} from '@devvit/web/server'
-import type {LeaderboardEntry, PlayerResult, Standing} from '../shared/api.ts'
+import type {
+  GroveEntry,
+  LeaderboardEntry,
+  PlayerResult,
+  Standing,
+} from '../shared/api.ts'
 
 /** How many names the result card lists. */
 export const TOP_COUNT = 5
 const MAX_POINTS = 100
 
 const resultsKey = (puzzle: number): string => `results:${puzzle}`
+const cutsKey = (puzzle: number): string => `cuts:${puzzle}`
 const boardKey = (puzzle: number): string => `board:${puzzle}`
 const playerKey = (userId: string): string => `player:${userId}`
 
@@ -24,6 +31,7 @@ export async function recordResult(
   puzzle: number,
   player: Player,
   result: PlayerResult,
+  cuts: readonly number[],
 ): Promise<boolean> {
   const added = await redis.hSetNX(
     resultsKey(puzzle),
@@ -31,6 +39,7 @@ export async function recordResult(
     JSON.stringify(result),
   )
   if (!added) return false
+  await redis.hSet(cutsKey(puzzle), {[player.username]: JSON.stringify(cuts)})
   await redis.zAdd(boardKey(puzzle), {
     member: player.username,
     score: result.points,
@@ -80,10 +89,11 @@ export async function standing(
     streak,
     bestStreak: Number(streaks.best ?? 0),
     top,
+    grove: mine ? await groveOf(puzzle, top) : [],
   }
 }
 
-async function findResult(
+export async function findResult(
   puzzle: number,
   userId: string,
 ): Promise<PlayerResult | null> {
@@ -106,4 +116,19 @@ async function topPlayers(puzzle: number): Promise<LeaderboardEntry[]> {
     reverse: true,
   })
   return best.map(({member, score}) => ({username: member, points: score}))
+}
+
+async function groveOf(
+  puzzle: number,
+  top: readonly LeaderboardEntry[],
+): Promise<GroveEntry[]> {
+  if (top.length === 0) return []
+  const saved = await redis.hMGet(
+    cutsKey(puzzle),
+    top.map(entry => entry.username),
+  )
+  return top.flatMap((entry, index) => {
+    const json = saved[index]
+    return json ? [{...entry, cuts: JSON.parse(json) as number[]}] : []
+  })
 }

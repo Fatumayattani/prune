@@ -13,6 +13,9 @@ export type PlayerResult = {
 
 export type LeaderboardEntry = {username: string; points: number}
 
+/** A top player's pruned tree, for the grove on the result card. */
+export type GroveEntry = {username: string; points: number; cuts: number[]}
+
 /** Where the player stands on one puzzle. */
 export type Standing = {
   puzzle: number
@@ -27,6 +30,8 @@ export type Standing = {
   streak: number
   bestStreak: number
   top: LeaderboardEntry[]
+  /** The top players' trees. Empty until you have a result, so no spoilers. */
+  grove: GroveEntry[]
 }
 
 /** Today's standing for the current player. */
@@ -36,6 +41,9 @@ export type GetTodayRsp = Standing
 export type SubmitReq = {puzzle: number; cuts: number[]; hintUsed: boolean}
 /** official is true only for the player's first result on a puzzle. */
 export type SubmitRsp = Standing & {official: boolean}
+
+/** Posting your result as a comment on the post. */
+export type CommentRsp = {url: string}
 
 /** A flat front view of a puzzle for the post preview, in tree units. */
 export type Drawing = {
@@ -65,6 +73,7 @@ export const Endpoint = {
   GetToday: 'api/today',
   GetPreview: 'api/preview',
   Submit: 'api/submit',
+  Comment: 'api/comment',
   OnDailyPost: 'internal/cron/daily-post',
   OnAppInstall: 'internal/on/app/install',
   OnMenuNewPost: 'internal/on/menu/new-post',
@@ -74,6 +83,7 @@ export const EndpointMethod = {
   [Endpoint.GetToday]: 'GET',
   [Endpoint.GetPreview]: 'GET',
   [Endpoint.Submit]: 'POST',
+  [Endpoint.Comment]: 'POST',
   [Endpoint.OnDailyPost]: 'POST',
   [Endpoint.OnAppInstall]: 'POST',
   [Endpoint.OnMenuNewPost]: 'POST',
