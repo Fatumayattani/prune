@@ -2,7 +2,7 @@
 
 A daily bonsai puzzle for Reddit. Every day a new 3D tree grows in front of a paper screen with an outline drawn on it. Snip branches until every leaf fits inside the outline, keeping as many leaves as you can, in as few cuts as you can.
 
-Built with [Devvit Web](https://developers.reddit.com/) and [three.js](https://threejs.org/) for the Reddit Daily Games hackathon.
+Built with [Devvit Web](https://developers.reddit.com/) and [three.js](https://threejs.org/) for Reddit's Game of the Day Hackathon.
 
 ## Screenshots
 

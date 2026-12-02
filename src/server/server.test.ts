@@ -344,6 +344,7 @@ test('preview draws the post puzzle and who has played', async () => {
   const body: GetPreviewRsp = await rsp.json()
   const puzzle = cachedPuzzle(yesterday)
   assert.equal(body.puzzle, yesterday)
+  assert.equal(body.date, puzzle.date)
   assert.equal(body.targetCuts, puzzle.targetCuts)
   assert.equal(body.players, 1)
   assert.equal(body.rank, 1)

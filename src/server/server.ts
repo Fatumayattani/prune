@@ -124,6 +124,7 @@ async function routeGetPreview(): Promise<GetPreviewRsp> {
   return {
     ...drawing(puzzle),
     puzzle: number,
+    date: puzzle.date,
     weekday: puzzle.weekday,
     species: puzzle.species,
     targetCuts: puzzle.targetCuts,

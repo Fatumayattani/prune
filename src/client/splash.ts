@@ -28,7 +28,7 @@ async function load(): Promise<void> {
 
   const species = preview.species[0]?.toUpperCase() + preview.species.slice(1)
   title.textContent = `Prune #${preview.puzzle}`
-  meta.textContent = `${preview.weekday} ${species} · target ${preview.targetCuts} cuts`
+  meta.textContent = `${dayText(preview.date)} · ${species} · target ${preview.targetCuts} cuts`
   if (preview.mine) {
     standing.textContent = `You scored ${preview.mine.points} · #${preview.rank} of ${preview.players}`
     startBtn.textContent = 'Play again'
@@ -38,6 +38,16 @@ async function load(): Promise<void> {
     standing.textContent = 'Be the first to prune this one'
   }
   draw()
+}
+
+/** "Wed 2 Dec" for a YYYY-MM-DD date. Puzzles change at midnight UTC. */
+function dayText(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  })
 }
 
 function draw(): void {
