@@ -264,6 +264,54 @@
       background: transparent;
       border: 1px solid rgb(43 38 32 / 0.25);
     }
+    .card .vote {
+      margin: 0 0 16px;
+      padding: 12px 0 0;
+      font-size: 14px;
+      border-top: 1px solid rgb(43 38 32 / 0.12);
+    }
+    #vote-title {
+      margin: 0 0 8px;
+      font-weight: 600;
+    }
+    .card .vote-choices {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+    }
+    .card .choice {
+      display: grid;
+      flex: 1 1 0;
+      gap: 4px;
+      min-width: 0;
+      max-width: 88px;
+      min-height: 0;
+      padding: 4px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #2b2620;
+      background: transparent;
+      border: 2px solid rgb(43 38 32 / 0.15);
+      border-radius: 10px;
+    }
+    .card .choice:disabled {
+      opacity: 1;
+    }
+    .card .choice.mine {
+      border-color: #3d6b35;
+    }
+    .card .choice canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 4 / 5;
+      border-radius: 6px;
+    }
+    #vote-note {
+      margin: 8px 0 0;
+      font-size: 13px;
+      opacity: 0.8;
+    }
+    #vote[hidden],
     #grove[hidden],
     #community[hidden] {
       display: none;
@@ -376,6 +424,11 @@
         <div class="grove" id="grove" hidden>
           <p>Today's grove</p>
           <div class="grove-trees" id="grove-trees"></div>
+        </div>
+        <div class="vote" id="vote" hidden>
+          <p id="vote-title">Pick tomorrow's outline</p>
+          <div class="vote-choices" id="vote-choices"></div>
+          <p id="vote-note"></p>
         </div>
         <div class="community" id="community" hidden>
           <button id="share-comment" type="button">Share in comments</button>

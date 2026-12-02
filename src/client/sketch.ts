@@ -13,6 +13,10 @@ export type SketchStyle = {
   padding: number
   outlineWidth: number
   dash: number[]
+  /** How strongly the tree is drawn, 0 to 1. Lower lets the outline lead. */
+  treeAlpha?: number
+  /** Fills the outline, so different outlines are easy to tell apart. */
+  outlineFill?: string
 }
 
 /** Fits the outline and tree into the canvas at its current CSS size. */
@@ -54,6 +58,7 @@ export function drawSketch(
   ctx.fillStyle = PAPER
   ctx.fillRect(0, 0, width, height)
 
+  ctx.globalAlpha = style.treeAlpha ?? 1
   ctx.strokeStyle = BARK
   ctx.lineCap = 'round'
   for (const branch of drawing.branches) {
@@ -76,6 +81,7 @@ export function drawSketch(
     ctx.fill()
   }
 
+  ctx.globalAlpha = 1
   ctx.strokeStyle = INK
   ctx.lineWidth = style.outlineWidth
   ctx.setLineDash(style.dash)
@@ -85,6 +91,10 @@ export function drawSketch(
     else ctx.lineTo(sx(x), sy(y))
   })
   ctx.closePath()
+  if (style.outlineFill) {
+    ctx.fillStyle = style.outlineFill
+    ctx.fill()
+  }
   ctx.stroke()
   ctx.setLineDash([])
 }

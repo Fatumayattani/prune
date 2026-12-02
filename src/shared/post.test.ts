@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {playablePuzzle, postPuzzle, postTitle} from './post.ts'
+import {playablePuzzle, postPuzzle, postTitle, postVariant} from './post.ts'
 import {puzzleForNumber} from './puzzle/daily.ts'
 
 test('reads the puzzle number from post data', () => {
@@ -24,4 +24,10 @@ test('post title names the day, tree and target', () => {
     postTitle(puzzle),
     `Prune #9 · ${puzzle.weekday} ${puzzle.species[0]?.toUpperCase()}${puzzle.species.slice(1)} · target ${puzzle.targetCuts} cuts`,
   )
+})
+
+test('reads the voted-in outline from post data', () => {
+  assert.equal(postVariant({puzzle: 9, variant: 2}), 2)
+  assert.equal(postVariant({puzzle: 9}), undefined)
+  assert.equal(postVariant(null), undefined)
 })

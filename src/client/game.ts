@@ -5,8 +5,9 @@ import {
   type GroveEntry,
   type LeaderboardEntry,
   type Standing,
+  type VoteRsp,
 } from '../shared/api.ts'
-import {playablePuzzle} from '../shared/post.ts'
+import {playablePuzzle, postVariant} from '../shared/post.ts'
 import {
   type Puzzle,
   puzzleForNumber,
@@ -27,7 +28,13 @@ import {
   subtree,
 } from '../shared/tree/cut.ts'
 import {CutHistory} from '../shared/tree/history.ts'
-import {fetchSubmit, fetchToday, postAction} from './fetch.ts'
+import {
+  fetchCastVote,
+  fetchSubmit,
+  fetchToday,
+  fetchVote,
+  postAction,
+} from './fetch.ts'
 import {createStage, type Stage} from './scene/stage.ts'
 import {drawSketch} from './sketch.ts'
 import {buzz, playChime, playSnip, playThud} from './sound.ts'
@@ -43,6 +50,7 @@ import {TreeView} from './tree/view.ts'
 // When the tree fits there's a chime and the result card opens.
 // The first result each day is sent to the server, which replays the cuts,
 // ranks it and keeps the streak. Later rounds that day are practice.
+// Finishers vote between three outlines for tomorrow's tree.
 
 /** How far from a branch a tap still counts, in CSS pixels. */
 const TAP_REACH = 28
@@ -64,6 +72,8 @@ const INK = new THREE.Color(0x2b2620)
 const SUCCESS = new THREE.Color(0x3d8b3d)
 
 const SPECIES_NAMES = {oak: 'Oak', ash: 'Ash', aspen: 'Aspen', pine: 'Pine'}
+/** Names for tomorrow's outline choices. */
+const LETTERS = ['A', 'B', 'C']
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id)
@@ -98,6 +108,9 @@ const groveSection = element<HTMLDivElement>('grove')
 const groveTrees = element<HTMLDivElement>('grove-trees')
 const community = element<HTMLDivElement>('community')
 const shareButton = element<HTMLButtonElement>('share-comment')
+const voteSection = element<HTMLDivElement>('vote')
+const voteChoices = element<HTMLDivElement>('vote-choices')
+const voteNote = element<HTMLParagraphElement>('vote-note')
 const joinPrompt = element<HTMLDivElement>('join-prompt')
 const joinText = element<HTMLParagraphElement>('join-text')
 const joinButton = element<HTMLButtonElement>('join')
@@ -161,10 +174,14 @@ let standing: Standing | undefined
 /** Bumped on every start over, so a slow reply for an old round is dropped. */
 let attempt = 0
 
-function loadPuzzle(): void {
+/** Builds the scene for this post's puzzle with the voted-in outline. */
+function loadPuzzle(variant: number): void {
   // Outside Reddit (local testing) there's no context, so it's today's.
   const postData = (context as Context | undefined)?.postData
-  puzzle = puzzleForNumber(playablePuzzle(postData, puzzleNumber(new Date())))
+  puzzle = puzzleForNumber(
+    playablePuzzle(postData, puzzleNumber(new Date())),
+    variant,
+  )
 
   if (view) {
     scene.remove(view)
@@ -355,6 +372,7 @@ async function submitResult(): Promise<void> {
   }
   showGrove(rsp.grove)
   community.hidden = false
+  if (puzzle.number === today) void loadVote()
   joinPrompt.hidden = !subreddit
   const place = `#${rsp.rank} of ${rsp.players}`
   const streak = rsp.streak > 1 ? ` · ${rsp.streak}-day streak` : ''
@@ -391,6 +409,64 @@ function showGrove(grove: readonly GroveEntry[]): void {
       {padding: 4, outlineWidth: 1, dash: [3, 3]},
     )
   }
+}
+
+/** Tomorrow's outline vote, for players who finished today's tree. */
+async function loadVote(): Promise<void> {
+  const vote = await fetchVote()
+  if (vote) showVote(vote)
+}
+
+function showVote(vote: VoteRsp): void {
+  voteSection.hidden = false
+  const species = SPECIES_NAMES[vote.species as keyof typeof SPECIES_NAMES]
+  const voted = vote.mine !== null
+  const total = vote.votes.reduce((a, b) => a + b, 0)
+  voteNote.textContent = voted
+    ? `You picked ${LETTERS[vote.mine ?? 0]}. ${plural(total, 'vote')} so far; the winner grows at midnight UTC.`
+    : `Tomorrow is a ${vote.weekday} ${species}. Most votes picks its outline.`
+  voteChoices.replaceChildren()
+  vote.outlines.forEach((outline, index) => {
+    const choice = document.createElement('button')
+    choice.type = 'button'
+    choice.className = 'choice'
+    choice.disabled = voted
+    choice.classList.toggle('mine', vote.mine === index)
+    choice.setAttribute(
+      'aria-label',
+      voted
+        ? `Outline ${LETTERS[index]}, ${plural(vote.votes[index] ?? 0, 'vote')}`
+        : `Vote for outline ${LETTERS[index]}`,
+    )
+    const tree = document.createElement('canvas')
+    const label = document.createElement('span')
+    label.textContent = voted
+      ? `${LETTERS[index]} · ${vote.votes[index] ?? 0}`
+      : (LETTERS[index] ?? '')
+    choice.append(tree, label)
+    choice.addEventListener('click', () => void castVote(index))
+    voteChoices.append(choice)
+    drawSketch(
+      tree,
+      {...vote, outline},
+      {
+        padding: 4,
+        outlineWidth: 2,
+        dash: [],
+        treeAlpha: 0.3,
+        outlineFill: 'rgb(61 107 53 / 0.22)',
+      },
+    )
+  })
+}
+
+async function castVote(choice: number): Promise<void> {
+  for (const button of voteChoices.querySelectorAll('button')) {
+    button.disabled = true
+  }
+  const vote = await fetchCastVote({choice})
+  if (vote) showVote(vote)
+  else toast("Couldn't save your vote. Try again")
 }
 
 /** Devvit's toast, or the console when testing outside Reddit. */
@@ -622,12 +698,19 @@ function animate(time: number): void {
   renderer.render(scene, camera)
 }
 
-window.addEventListener('resize', resize)
-loadPuzzle()
-void fetchToday().then(today => {
+/**
+ * Asks the server which outline won the vote for this puzzle, then builds
+ * the scene. Falls back to the post's saved outline, then the original.
+ */
+async function start(): Promise<void> {
+  const today = await fetchToday()
   standing = today
-  refresh()
-})
-resize()
-renderer.setAnimationLoop(animate)
-if (!introSeen()) showIntro()
+  const postData = (context as Context | undefined)?.postData
+  loadPuzzle(today?.variant ?? postVariant(postData) ?? 0)
+  resize()
+  renderer.setAnimationLoop(animate)
+  if (!introSeen()) showIntro()
+}
+
+window.addEventListener('resize', resize)
+void start()

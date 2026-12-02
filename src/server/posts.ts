@@ -3,7 +3,8 @@
 
 import {reddit, redis} from '@devvit/web/server'
 import {type PrunePostData, postTitle} from '../shared/post.ts'
-import {cachedPuzzle} from './check.ts'
+import {todayNumber} from './check.ts'
+import {puzzleFor} from './shapes.ts'
 
 const postKey = (puzzle: number): string => `post:${puzzle}`
 
@@ -13,8 +14,9 @@ export async function postPuzzle(number: number): Promise<DailyPost> {
   const saved = await redis.get(postKey(number))
   if (saved) return {url: saved, created: false}
 
-  const puzzle = cachedPuzzle(number)
-  const postData: PrunePostData = {puzzle: number}
+  // Posting locks in the outline the players voted for.
+  const puzzle = await puzzleFor(number, todayNumber())
+  const postData: PrunePostData = {puzzle: number, variant: puzzle.variant}
   const post = await reddit.submitCustomPost({
     title: postTitle(puzzle),
     postData,

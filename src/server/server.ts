@@ -7,6 +7,7 @@ import type {
   UiResponse,
 } from '@devvit/web/shared'
 import {
+  type CastVoteReq,
   type CommentRsp,
   Endpoint,
   EndpointMethod,
@@ -14,19 +15,28 @@ import {
   type GetPreviewRsp,
   type GetTodayRsp,
   type SubmitRsp,
+  type VoteRsp,
 } from '../shared/api.ts'
 import {playablePuzzle} from '../shared/post.ts'
-import {cachedPuzzle, checkSubmission, todayNumber} from './check.ts'
+import {checkSubmission, todayNumber} from './check.ts'
 import {setStreakFlair, shareResult} from './community.ts'
 import {postPuzzle} from './posts.ts'
 import {drawing} from './preview.ts'
-import {type Player, recordResult, standing} from './scores.ts'
+import {findResult, type Player, recordResult, standing} from './scores.ts'
+import {
+  castVote,
+  choicesFor,
+  chosenVariant,
+  puzzleFor,
+  voteFor,
+} from './shapes.ts'
 
 type AnyRsp =
   | GetTodayRsp
   | GetPreviewRsp
   | SubmitRsp
   | CommentRsp
+  | VoteRsp
   | UiResponse
   | TriggerResponse
   | ErrorRsp
@@ -68,6 +78,12 @@ async function route(
       case Endpoint.Comment:
         rsp = await routeComment()
         break
+      case Endpoint.GetVote:
+        rsp = await routeGetVote()
+        break
+      case Endpoint.CastVote:
+        rsp = await routeCastVote(reqMsg)
+        break
       case Endpoint.OnDailyPost:
         rsp = await routeDailyPost()
         break
@@ -93,15 +109,20 @@ function currentPuzzle(): number {
 }
 
 async function routeGetToday(): Promise<GetTodayRsp> {
-  return standing(currentPuzzle(), currentPlayer())
+  const number = currentPuzzle()
+  const [rsp, variant] = await Promise.all([
+    standing(number, currentPlayer()),
+    chosenVariant(number, todayNumber()),
+  ])
+  return {...rsp, variant}
 }
 
 async function routeGetPreview(): Promise<GetPreviewRsp> {
   const number = currentPuzzle()
-  const puzzle = cachedPuzzle(number)
+  const puzzle = await puzzleFor(number, todayNumber())
   const {players, mine, rank} = await standing(number, currentPlayer())
   return {
-    ...drawing(number),
+    ...drawing(puzzle),
     puzzle: number,
     weekday: puzzle.weekday,
     species: puzzle.species,
@@ -116,7 +137,10 @@ async function routeSubmit(
   reqMsg: IncomingMessage,
 ): Promise<SubmitRsp | ErrorRsp> {
   const req = await readJson<unknown>(reqMsg).catch(() => undefined)
-  const checked = checkSubmission(req, todayNumber())
+  const today = todayNumber()
+  const checked = await checkSubmission(req, today, number =>
+    puzzleFor(number, today),
+  )
   if (!checked.ok) return {error: checked.error, status: 400}
 
   // Logged-out viewers can play, but only Reddit users are ranked.
@@ -142,6 +166,43 @@ async function routeComment(): Promise<CommentRsp | ErrorRsp> {
   return outcome.ok
     ? {url: outcome.url}
     : {error: outcome.error, status: outcome.status}
+}
+
+/**
+ * Tomorrow's outline vote. Only players who finished today's tree can see
+ * it, so voting means you've played.
+ */
+async function routeGetVote(): Promise<VoteRsp | ErrorRsp> {
+  const player = currentPlayer()
+  const today = todayNumber()
+  if (!player) return {error: 'log in to vote', status: 401}
+  if (!(await findResult(today, player.userId))) {
+    return {error: "finish today's tree first", status: 403}
+  }
+  return voteFor(today + 1, player.userId)
+}
+
+async function routeCastVote(
+  reqMsg: IncomingMessage,
+): Promise<VoteRsp | ErrorRsp> {
+  const player = currentPlayer()
+  const today = todayNumber()
+  if (!player) return {error: 'log in to vote', status: 401}
+  const req = await readJson<CastVoteReq>(reqMsg).catch(() => undefined)
+  const choice = req?.choice
+  if (
+    typeof choice !== 'number' ||
+    !Number.isInteger(choice) ||
+    choice < 0 ||
+    choice >= choicesFor(today + 1).length
+  ) {
+    return {error: 'bad choice', status: 400}
+  }
+  if (!(await findResult(today, player.userId))) {
+    return {error: "finish today's tree first", status: 403}
+  }
+  await castVote(today + 1, player.userId, choice)
+  return voteFor(today + 1, player.userId)
 }
 
 function currentPlayer(): Player | undefined {

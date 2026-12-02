@@ -3,8 +3,9 @@
 
 import {context, reddit, redis} from '@devvit/web/server'
 import {resultText} from '../shared/share.ts'
-import {cachedPuzzle} from './check.ts'
+import {todayNumber} from './check.ts'
 import {findResult, type Player} from './scores.ts'
+import {puzzleFor} from './shapes.ts'
 
 const FLAIR_BACKGROUND = '#2f5d2a'
 
@@ -44,9 +45,10 @@ export async function shareResult(
   if (!first) return {ok: false, status: 409, error: 'already shared'}
 
   try {
+    const {targetCuts} = await puzzleFor(puzzle, todayNumber())
     const comment = await reddit.submitComment({
       id: postId,
-      text: resultText(puzzle, result, cachedPuzzle(puzzle).targetCuts),
+      text: resultText(puzzle, result, targetCuts),
       runAs: 'USER',
     })
     return {ok: true, url: comment.url}

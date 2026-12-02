@@ -4,13 +4,21 @@
 
 import type {Puzzle} from './puzzle/daily.ts'
 
-export type PrunePostData = {puzzle: number}
+/** variant is the outline that won the vote; missing on older posts. */
+export type PrunePostData = {puzzle: number; variant?: number}
 
 /** The puzzle number saved on a post, if it has one. */
 export function postPuzzle(postData: unknown): number | undefined {
   if (typeof postData !== 'object' || postData === null) return
   const {puzzle} = postData as Record<string, unknown>
   return Number.isInteger(puzzle) ? (puzzle as number) : undefined
+}
+
+/** The outline variant saved on a post, if it has one. */
+export function postVariant(postData: unknown): number | undefined {
+  if (typeof postData !== 'object' || postData === null) return
+  const {variant} = postData as Record<string, unknown>
+  return Number.isInteger(variant) ? (variant as number) : undefined
 }
 
 /** Which puzzle a post plays right now. */
