@@ -34,13 +34,26 @@ export type Standing = {
   grove: GroveEntry[]
 }
 
-/** Today's standing for the current player. */
-export type GetTodayRsp = Standing
+/** Today's standing, plus which outline won the vote for this puzzle. */
+export type GetTodayRsp = Standing & {variant: number}
 
 /** A finished attempt. The server replays the cuts to score it. */
 export type SubmitReq = {puzzle: number; cuts: number[]; hintUsed: boolean}
 /** official is true only for the player's first result on a puzzle. */
 export type SubmitRsp = Standing & {official: boolean}
+
+/** Tomorrow's tree and the outlines players can vote between. */
+export type VoteRsp = Omit<Drawing, 'outline'> & {
+  puzzle: number
+  weekday: string
+  species: string
+  /** One outline per choice, in the order they're shown. */
+  outlines: [x: number, y: number][][]
+  votes: number[]
+  /** The choice this player voted for, if they have. */
+  mine: number | null
+}
+export type CastVoteReq = {choice: number}
 
 /** Posting your result as a comment on the post. */
 export type CommentRsp = {url: string}
@@ -74,6 +87,8 @@ export const Endpoint = {
   GetPreview: 'api/preview',
   Submit: 'api/submit',
   Comment: 'api/comment',
+  GetVote: 'api/vote',
+  CastVote: 'api/vote/cast',
   OnDailyPost: 'internal/cron/daily-post',
   OnAppInstall: 'internal/on/app/install',
   OnMenuNewPost: 'internal/on/menu/new-post',
@@ -84,6 +99,8 @@ export const EndpointMethod = {
   [Endpoint.GetPreview]: 'GET',
   [Endpoint.Submit]: 'POST',
   [Endpoint.Comment]: 'POST',
+  [Endpoint.GetVote]: 'GET',
+  [Endpoint.CastVote]: 'POST',
   [Endpoint.OnDailyPost]: 'POST',
   [Endpoint.OnAppInstall]: 'POST',
   [Endpoint.OnMenuNewPost]: 'POST',

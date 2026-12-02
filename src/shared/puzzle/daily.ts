@@ -37,6 +37,9 @@ type Difficulty = {
   readonly margin: number
 }
 
+/** Seed offset between outline variants of the same day. */
+const VARIANT_SEED_STEP = 1009
+
 /** Indexed by UTC weekday (0 = Sunday). Easy on Monday, hardest on Sunday. */
 const WEEK: readonly Difficulty[] = [
   {species: 'oak', cuts: 5, margin: 1},
@@ -53,6 +56,11 @@ export type Puzzle = {
   readonly number: number
   /** UTC date as YYYY-MM-DD. */
   readonly date: string
+  /**
+   * Which of the day's outlines this is. 0 is the default; the others come
+   * from different hidden prunings of the same tree, for the shape vote.
+   */
+  readonly variant: number
   readonly weekday: (typeof WEEKDAYS)[number]
   readonly species: Species
   readonly model: TreeModel
@@ -73,7 +81,7 @@ export function puzzleNumber(date: Date): number {
   return Math.round((day - FIRST_DAY) / DAY_MS) + 1
 }
 
-export function puzzleForNumber(number: number): Puzzle {
+export function puzzleForNumber(number: number, variant = 0): Puzzle {
   const day = new Date(FIRST_DAY + (number - 1) * DAY_MS)
   const date = day.toISOString().slice(0, 10)
   const weekdayIndex = day.getUTCDay()
@@ -85,7 +93,9 @@ export function puzzleForNumber(number: number): Puzzle {
     (day.getUTCMonth() + 1) * 100 +
     day.getUTCDate()
   const model = generateTree(treeOptions(difficulty.species, seed))
-  const rng = new Rng(seed * 31 + 7)
+  // Same tree for every variant; only the hidden pruning (and so the outline)
+  // changes. Variant 0 keeps the original seed, so old puzzles don't change.
+  const rng = new Rng(seed * 31 + 7 + variant * VARIANT_SEED_STEP)
 
   // Try a few hidden solutions and keep the best: at least two cuts, a
   // meaningful share of leaves removed, and a target within one cut of the
@@ -112,6 +122,7 @@ export function puzzleForNumber(number: number): Puzzle {
   return {
     number,
     date,
+    variant,
     weekday: WEEKDAYS[weekdayIndex] ?? 'Monday',
     species: difficulty.species,
     ...best,
@@ -122,7 +133,10 @@ export function puzzleForDate(date: Date): Puzzle {
   return puzzleForNumber(puzzleNumber(date))
 }
 
-type Candidate = Omit<Puzzle, 'number' | 'date' | 'weekday' | 'species'>
+type Candidate = Omit<
+  Puzzle,
+  'number' | 'date' | 'variant' | 'weekday' | 'species'
+>
 
 function attemptPuzzle(
   model: TreeModel,

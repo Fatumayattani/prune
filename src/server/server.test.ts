@@ -10,10 +10,12 @@ import {
   type GetTodayRsp,
   type SubmitReq,
   type SubmitRsp,
+  type VoteRsp,
 } from '../shared/api.ts'
 import {MAX_LEAVES} from '../shared/puzzle/sketch.ts'
 import {cachedPuzzle, todayNumber} from './check.ts'
 import {onReq} from './server.ts'
+import {choicesFor, chosenVariant} from './shapes.ts'
 
 // A small in-memory Redis covering the calls the server makes.
 const strings = new Map<string, string>()
@@ -45,6 +47,7 @@ const MOCKED = [
   'hMGet',
   'hSet',
   'hDel',
+  'hIncrBy',
   'zAdd',
   'zCard',
   'zRange',
@@ -68,9 +71,15 @@ let serverURL: string
 
 before(async () => {
   redis.get = async key => strings.get(key)
-  redis.set = async (key, value) => {
+  redis.set = async (key, value, options) => {
+    if (options?.nx && strings.has(key)) return ''
     strings.set(key, value)
     return 'OK'
+  }
+  redis.hIncrBy = async (key, field, value) => {
+    const next = Number(hash(key).get(field) ?? 0) + value
+    hash(key).set(field, String(next))
+    return next
   }
   reddit.submitCustomPost = async opts => {
     posted.push(opts)
@@ -200,6 +209,7 @@ test('today before anyone plays', async () => {
     bestStreak: 0,
     top: [],
     grove: [],
+    variant: 0,
   })
 })
 
@@ -306,7 +316,7 @@ test('the daily job posts each puzzle once', async () => {
     assert.equal(rsp.status, 200)
   }
   assert.equal(posted.length, 1)
-  assert.deepEqual(posted[0]?.postData, {puzzle: todayNumber()})
+  assert.deepEqual(posted[0]?.postData, {puzzle: todayNumber(), variant: 0})
   assert.match(posted[0]?.title ?? '', new RegExp(`^Prune #${todayNumber()} `))
 })
 
@@ -392,4 +402,54 @@ test('sharing posts your saved result once', async () => {
   assert.match(text, new RegExp(`^Prune #${todayNumber()} `))
   assert.equal((await share()).status, 409)
   assert.equal(comments.length, 1)
+})
+
+const vote = (
+  headers: Record<string, string>,
+  choice?: number,
+): Promise<Response> =>
+  choice === undefined
+    ? fetch(`${serverURL}/${Endpoint.GetVote}`, {headers})
+    : fetch(`${serverURL}/${Endpoint.CastVote}`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', ...headers},
+        body: JSON.stringify({choice}),
+      })
+
+test('only players who finished today can vote', async () => {
+  assert.equal((await vote(ALICE)).status, 403)
+  assert.equal((await vote(ALICE, 1)).status, 403)
+  assert.equal((await vote({}, 1)).status, 401)
+})
+
+test('each player gets one vote for tomorrow', async () => {
+  await submit(solved())
+  const ballot: VoteRsp = await (await vote(ALICE)).json()
+  assert.equal(ballot.puzzle, todayNumber() + 1)
+  assert.equal(ballot.outlines.length, 3)
+  assert.deepEqual(ballot.votes, [0, 0, 0])
+  assert.equal(ballot.mine, null)
+
+  const first: VoteRsp = await (await vote(ALICE, 2)).json()
+  assert.deepEqual(first.votes, [0, 0, 1])
+  assert.equal(first.mine, 2)
+  const again: VoteRsp = await (await vote(ALICE, 0)).json()
+  assert.deepEqual(again.votes, [0, 0, 1])
+  assert.equal(again.mine, 2)
+  assert.equal((await vote(ALICE, 3)).status, 400)
+})
+
+test('the most votes wins and is locked in when the day starts', async () => {
+  const day = todayNumber() + 1
+  hash(`votes:${day}`).set('1', '2')
+  hash(`votes:${day}`).set('2', '5')
+  assert.equal(await chosenVariant(day, day - 1), 0, 'not decided yet')
+  const winner = choicesFor(day)[2]?.variant
+  assert.equal(await chosenVariant(day, day), winner)
+  hash(`votes:${day}`).set('1', '99')
+  assert.equal(await chosenVariant(day, day), winner, 'stays locked')
+})
+
+test('no votes keeps the original outline', async () => {
+  assert.equal(await chosenVariant(todayNumber(), todayNumber()), 0)
 })

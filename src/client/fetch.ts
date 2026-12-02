@@ -1,8 +1,10 @@
 import {
+  type CastVoteReq,
   Endpoint,
   type GetTodayRsp,
   type SubmitReq,
   type SubmitRsp,
+  type VoteRsp,
 } from '../shared/api.ts'
 
 /** Today's standing, or undefined if the server can't be reached. */
@@ -15,6 +17,25 @@ export function fetchToday(): Promise<GetTodayRsp | undefined> {
 /** Sends a finished attempt to be checked, ranked and saved. */
 export function fetchSubmit(req: SubmitReq): Promise<SubmitRsp | undefined> {
   return request<SubmitRsp>(Endpoint.Submit, {
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    method: 'POST',
+    body: JSON.stringify(req),
+  })
+}
+
+/** Tomorrow's outline vote, or undefined if you can't vote yet. */
+export function fetchVote(): Promise<VoteRsp | undefined> {
+  return request<VoteRsp>(Endpoint.GetVote, {
+    headers: {Accept: 'application/json'},
+  })
+}
+
+/** Votes for one of tomorrow's outlines and returns the new tally. */
+export function fetchCastVote(req: CastVoteReq): Promise<VoteRsp | undefined> {
+  return request<VoteRsp>(Endpoint.CastVote, {
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',

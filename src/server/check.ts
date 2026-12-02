@@ -13,20 +13,24 @@ import {CutHistory} from '../shared/tree/history.ts'
 
 /** No real attempt needs anywhere near this many cuts. */
 export const MAX_CUTS = 200
-/** Generated puzzles kept in memory. Only today and yesterday are played. */
-const CACHE_SIZE = 3
+/**
+ * Generated puzzles kept in memory: today and yesterday are played, and
+ * tomorrow's outline choices are drawn for the vote.
+ */
+const CACHE_SIZE = 8
 
-const cache = new Map<number, Puzzle>()
+const cache = new Map<string, Puzzle>()
 
 export function todayNumber(now = new Date()): number {
   return puzzleNumber(now)
 }
 
-export function cachedPuzzle(number: number): Puzzle {
-  let puzzle = cache.get(number)
+export function cachedPuzzle(number: number, variant = 0): Puzzle {
+  const key = `${number}:${variant}`
+  let puzzle = cache.get(key)
   if (!puzzle) {
-    puzzle = puzzleForNumber(number)
-    cache.set(number, puzzle)
+    puzzle = puzzleForNumber(number, variant)
+    cache.set(key, puzzle)
     const oldest = cache.keys().next().value
     if (cache.size > CACHE_SIZE && oldest !== undefined) cache.delete(oldest)
   }
@@ -39,9 +43,14 @@ export type Checked =
 
 /**
  * Checks a submission for today's or yesterday's puzzle. Yesterday still
- * counts so a game started just before midnight UTC isn't lost.
+ * counts so a game started just before midnight UTC isn't lost. puzzleOf
+ * gives the puzzle with the outline that was voted in.
  */
-export function checkSubmission(req: unknown, today: number): Checked {
+export async function checkSubmission(
+  req: unknown,
+  today: number,
+  puzzleOf: (number: number) => Promise<Puzzle>,
+): Promise<Checked> {
   if (typeof req !== 'object' || req === null) {
     return {ok: false, error: 'bad request'}
   }
@@ -63,7 +72,7 @@ export function checkSubmission(req: unknown, today: number): Checked {
   }
   if (typeof hintUsed !== 'boolean') return {ok: false, error: 'bad hint'}
 
-  const daily = cachedPuzzle(puzzle)
+  const daily = await puzzleOf(puzzle)
   const history = new CutHistory(daily.model)
   for (const cut of cuts as number[]) {
     if (!history.cut(cut)) return {ok: false, error: 'bad cuts'}
