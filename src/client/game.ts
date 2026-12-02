@@ -149,7 +149,7 @@ let view: TreeView | undefined
 let history: CutHistory | undefined
 let stage: Stage | undefined
 let selected: number | undefined
-/** Whether amber tinting is on right now. */
+/** Whether the hint glow is on right now. */
 let hintOn = false
 /** Whether the hint was used at all this attempt (it still costs points). */
 let hintUsed = false
