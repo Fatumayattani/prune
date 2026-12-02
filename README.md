@@ -4,6 +4,27 @@ A daily bonsai puzzle for Reddit. Every day a new 3D tree grows in front of a pa
 
 Built with [Devvit Web](https://developers.reddit.com/) and [three.js](https://threejs.org/) for the Reddit Daily Games hackathon.
 
+## Screenshots
+
+![Today's aspen with the hint on: the one branch outside the outline glows blue](docs/images/game.png)
+
+<p>
+  <img
+    src="docs/images/how-to-play.png"
+    width="260"
+    alt="The how to prune card shown on the first visit"
+  >
+  <img
+    src="docs/images/grove-and-vote.png"
+    width="260"
+    alt="Result card with the leaderboard, today's grove and the vote on tomorrow's outline"
+  >
+</p>
+
+![The post preview in the feed: the day's tree, its outline and your score](docs/images/post-preview.png)
+
+The leaderboard and grove here use sample players from a local test.
+
 ## How to play
 
 1. **Tap a branch** to pick it. It and everything growing from it light up, and the hint line tells you how many leaves the cut would remove.
