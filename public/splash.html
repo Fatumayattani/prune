@@ -43,6 +43,9 @@
     #meta {
       opacity: 0.75;
     }
+    #meta:empty {
+      display: none;
+    }
     #standing {
       font-weight: 600;
     }
@@ -70,7 +73,8 @@
       <canvas id="preview" aria-hidden="true"></canvas>
       <footer>
         <h1 id="title">Prune</h1>
-        <p id="meta">Snip the bonsai until every leaf fits the outline</p>
+        <p id="about">Snip the bonsai until every leaf fits the outline</p>
+        <p id="meta"></p>
         <p id="standing"></p>
         <button id="start-btn" type="button">Play</button>
       </footer>

@@ -75,6 +75,8 @@ export type Drawing = {
 /** What the post shows before the game opens. */
 export type GetPreviewRsp = Drawing & {
   puzzle: number
+  /** UTC date as YYYY-MM-DD. */
+  date: string
   weekday: string
   species: string
   targetCuts: number
