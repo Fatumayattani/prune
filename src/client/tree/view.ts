@@ -18,8 +18,11 @@ import {barkTextures, leafTexture} from './textures.ts'
 import {addWind} from './wind.ts'
 
 const HIGHLIGHT = 0xff5a3c
-/** Tint for leaves that stick out of the target shape. */
-const OUTSIDE = 0xffb03a
+/**
+ * Glow for leaves that stick out of the target shape. Blue, because no
+ * species has blue leaves: amber vanished into the aspen's gold.
+ */
+const OUTSIDE = 0x3fa9ff
 
 type Mesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhongMaterial>
 
@@ -70,7 +73,7 @@ export class TreeView extends THREE.Group {
     addWind(selectedLeaf, this.#time)
     const outsideLeaf = leafMaterial.clone()
     outsideLeaf.color.set(OUTSIDE)
-    outsideLeaf.emissive.set(OUTSIDE).multiplyScalar(0.25)
+    outsideLeaf.emissive.set(OUTSIDE).multiplyScalar(0.7)
     addWind(outsideLeaf, this.#time)
 
     this.#branches = mesh(barkMaterial)
