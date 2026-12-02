@@ -6,7 +6,6 @@ import type {Drawing} from '../shared/api.ts'
 const PAPER = '#efe8da'
 const INK = '#2b2620'
 const BARK = '#5b4030'
-const LEAF = 'rgb(95 138 58 / 0.85)'
 
 export type SketchStyle = {
   /** Space around the drawing, in CSS pixels. */
@@ -73,7 +72,7 @@ export function drawSketch(
     }
   }
 
-  ctx.fillStyle = LEAF
+  ctx.fillStyle = drawing.leafColor
   const leafRadius = Math.max(1, drawing.leafRadius * scale)
   for (const [x, y] of drawing.leaves) {
     ctx.beginPath()
