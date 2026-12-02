@@ -68,6 +68,8 @@ export type Drawing = {
   leaves: [x: number, y: number][]
   /** Drawn leaf radius. */
   leafRadius: number
+  /** Leaf colour for this tree, so gold aspens stay gold in the sketch. */
+  leafColor: string
 }
 
 /** What the post shows before the game opens. */

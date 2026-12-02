@@ -81,7 +81,7 @@ export async function voteFor(
   ])
   const first = choices[0]
   if (!first) throw Error(`no outline choices for puzzle ${number}`)
-  const {branches, leaves, leafRadius} = sketch(first)
+  const {branches, leaves, leafRadius, leafColor} = sketch(first)
   return {
     puzzle: number,
     weekday: first.weekday,
@@ -89,6 +89,7 @@ export async function voteFor(
     branches,
     leaves,
     leafRadius,
+    leafColor,
     outlines: choices.map(choice => sketch(choice).outline),
     votes: choices.map((_, index) => Number(votes[index] ?? 0)),
     mine: mine === undefined ? null : Number(mine),
