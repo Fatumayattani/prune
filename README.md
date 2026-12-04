@@ -4,26 +4,15 @@ A daily bonsai puzzle for Reddit. Every day a new 3D tree grows in front of a pa
 
 Built with [Devvit Web](https://developers.reddit.com/) and [three.js](https://threejs.org/) for Reddit's Game of the Day Hackathon.
 
-## Screenshots
-
 ![Today's aspen with the hint on: the one branch outside the outline glows blue](https://raw.githubusercontent.com/Fatumayattani/prune/main/docs/images/game.png)
 
-<p>
-  <img
-    src="https://raw.githubusercontent.com/Fatumayattani/prune/main/docs/images/how-to-play.png"
-    width="260"
-    alt="The how to prune card shown on the first visit"
-  >
-  <img
-    src="https://raw.githubusercontent.com/Fatumayattani/prune/main/docs/images/grove-and-vote.png"
-    width="260"
-    alt="Result card with the leaderboard, today's grove and the vote on tomorrow's outline"
-  >
-</p>
+![The how to prune card shown on the first visit](https://raw.githubusercontent.com/Fatumayattani/prune/main/docs/images/how-to-play.png)
+
+![Result card with the leaderboard, today's grove and the vote on tomorrow's outline](https://raw.githubusercontent.com/Fatumayattani/prune/main/docs/images/grove-and-vote.png)
 
 ![The post preview in the feed: the day's tree, its outline and your score](https://raw.githubusercontent.com/Fatumayattani/prune/main/docs/images/post-preview.png)
 
-The leaderboard and grove here use sample players from a local test.
+_The leaderboard and grove use sample players from a local test._
 
 ## How to play
 
