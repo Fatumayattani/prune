@@ -18,6 +18,8 @@ import {barkTextures, leafTexture} from './textures.ts'
 import {addWind} from './wind.ts'
 
 const HIGHLIGHT = 0xff5a3c
+/** Size of the ring around each stray leaf, in CSS pixels. */
+const MARKER_SIZE = 22
 /**
  * Glow for leaves that stick out of the target shape. Blue, because no
  * species has blue leaves: amber vanished into the aspen's gold.
@@ -33,6 +35,11 @@ export class TreeView extends THREE.Group {
   readonly #selectedBranches: Mesh
   readonly #selectedLeaves: Mesh
   readonly #outsideLeaves: Mesh
+  /** Rings around leaves that stick out, so even one small leaf is found. */
+  readonly #hintMarkers: THREE.Points<
+    THREE.BufferGeometry,
+    THREE.PointsMaterial
+  >
   readonly #stumps = new THREE.Group()
   readonly #stumpMaterial: THREE.MeshPhongMaterial
   readonly #time = {value: 0}
@@ -74,6 +81,8 @@ export class TreeView extends THREE.Group {
     const outsideLeaf = leafMaterial.clone()
     outsideLeaf.color.set(OUTSIDE)
     outsideLeaf.emissive.set(OUTSIDE).multiplyScalar(0.7)
+    // Drawn over everything, so a stray leaf behind the canopy still shows.
+    outsideLeaf.depthTest = false
     addWind(outsideLeaf, this.#time)
 
     this.#branches = mesh(barkMaterial)
@@ -81,6 +90,20 @@ export class TreeView extends THREE.Group {
     this.#selectedBranches = mesh(selectedBark)
     this.#selectedLeaves = mesh(selectedLeaf)
     this.#outsideLeaves = mesh(outsideLeaf)
+    this.#outsideLeaves.renderOrder = 10
+    this.#hintMarkers = new THREE.Points(
+      new THREE.BufferGeometry(),
+      new THREE.PointsMaterial({
+        color: OUTSIDE,
+        size: MARKER_SIZE * Math.min(window.devicePixelRatio, 2),
+        sizeAttenuation: false,
+        map: ringTexture(),
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    )
+    this.#hintMarkers.renderOrder = 11
     this.#stumpMaterial = new THREE.MeshPhongMaterial({
       name: 'stumps',
       map: ringsTexture(),
@@ -92,6 +115,7 @@ export class TreeView extends THREE.Group {
       this.#selectedBranches,
       this.#selectedLeaves,
       this.#outsideLeaves,
+      this.#hintMarkers,
       this.#stumps,
     )
     this.show(new Set(), new Set(), [], new Set())
@@ -129,6 +153,14 @@ export class TreeView extends THREE.Group {
         this.model,
         (leaf, i) => normal(leaf.branch) && outside.has(i),
       ),
+    )
+    const marked = this.model.leaves.flatMap((leaf, i) =>
+      normal(leaf.branch) && outside.has(i) ? leafCenter(leaf).toArray() : [],
+    )
+    this.#hintMarkers.geometry.dispose()
+    this.#hintMarkers.geometry = new THREE.BufferGeometry().setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(marked, 3),
     )
     this.#showStumps(removed, cuts)
   }
@@ -261,8 +293,30 @@ export class TreeView extends THREE.Group {
     for (const child of this.#stumps.children) {
       if (child instanceof THREE.Mesh) child.geometry.dispose()
     }
+    this.#hintMarkers.geometry.dispose()
+    this.#hintMarkers.material.map?.dispose()
+    this.#hintMarkers.material.dispose()
     this.#stumpMaterial.dispose()
   }
+}
+
+/** A soft ring, drawn around each leaf the hint points at. */
+function ringTexture(): THREE.CanvasTexture {
+  const size = 64
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = 7
+    ctx.beginPath()
+    ctx.arc(size / 2, size / 2, size / 2 - 6, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
 }
 
 function mesh(

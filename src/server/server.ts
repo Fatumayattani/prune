@@ -20,7 +20,7 @@ import {
 import {playablePuzzle} from '../shared/post.ts'
 import {checkSubmission, todayNumber} from './check.ts'
 import {setStreakFlair, shareResult} from './community.ts'
-import {postPuzzle} from './posts.ts'
+import {pinPost, postPuzzle} from './posts.ts'
 import {drawing} from './preview.ts'
 import {findResult, type Player, recordResult, standing} from './scores.ts'
 import {
@@ -89,6 +89,9 @@ async function route(
         break
       case Endpoint.OnMenuNewPost:
         rsp = await routeMenuNewPost()
+        break
+      case Endpoint.OnMenuPinnedPost:
+        rsp = await routeMenuPinnedPost()
         break
       case Endpoint.OnAppInstall:
         rsp = await routeAppInstall()
@@ -223,6 +226,17 @@ async function routeMenuNewPost(): Promise<UiResponse> {
   const text = post.created
     ? `Posted Prune #${number}.`
     : `Prune #${number} is already posted.`
+  return {
+    showToast: {text, appearance: 'success'},
+    navigateTo: post.url,
+  }
+}
+
+async function routeMenuPinnedPost(): Promise<UiResponse> {
+  const post = await pinPost()
+  const text = post.created
+    ? 'Pinned "Play today\'s Prune".'
+    : 'The "Play today\'s Prune" post is already up.'
   return {
     showToast: {text, appearance: 'success'},
     navigateTo: post.url,

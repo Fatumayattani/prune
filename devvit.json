@@ -19,6 +19,12 @@
         "description": "Posts today's puzzle, or opens it if it's already up.",
         "location": "subreddit",
         "endpoint": "/internal/on/menu/new-post"
+      },
+      {
+        "label": "Pin \"Play today's Prune\"",
+        "description": "Makes the pinned post that always opens today's puzzle.",
+        "location": "subreddit",
+        "endpoint": "/internal/on/menu/pinned-post"
       }
     ]
   },
@@ -45,5 +51,8 @@
       "enable": true,
       "asUser": ["SUBMIT_COMMENT"]
     }
+  },
+  "marketingAssets": {
+    "icon": "assets/icon.png"
   }
 }
