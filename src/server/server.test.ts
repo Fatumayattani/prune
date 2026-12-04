@@ -63,6 +63,7 @@ const realReddit = {
 }
 /** Every post the server tried to create, newest last. */
 const posted: Parameters<typeof reddit.submitCustomPost>[0][] = []
+let stickied = 0
 const flairs: Parameters<typeof reddit.setUserFlair>[0][] = []
 const comments: Parameters<typeof reddit.submitComment>[0][] = []
 
@@ -84,9 +85,13 @@ before(async () => {
   reddit.submitCustomPost = async opts => {
     posted.push(opts)
     const id = `t3_post${posted.length}`
-    return {id, url: `https://reddit.com/r/test/comments/${id}`} as Awaited<
-      ReturnType<typeof reddit.submitCustomPost>
-    >
+    return {
+      id,
+      url: `https://reddit.com/r/test/comments/${id}`,
+      sticky: async () => {
+        stickied += 1
+      },
+    } as unknown as Awaited<ReturnType<typeof reddit.submitCustomPost>>
   }
   reddit.setUserFlair = async opts => {
     flairs.push(opts)
@@ -172,6 +177,7 @@ beforeEach(() => {
   hashes.clear()
   zsets.clear()
   posted.length = 0
+  stickied = 0
   flairs.length = 0
   comments.length = 0
 })
@@ -453,4 +459,16 @@ test('the most votes wins and is locked in when the day starts', async () => {
 
 test('no votes keeps the original outline', async () => {
   assert.equal(await chosenVariant(todayNumber(), todayNumber()), 0)
+})
+
+test('the pinned post plays today and is made once', async () => {
+  const pin = (): Promise<Response> =>
+    fetch(`${serverURL}/${Endpoint.OnMenuPinnedPost}`, {method: 'POST'})
+  const first = await (await pin()).json()
+  const second = await (await pin()).json()
+  assert.equal(posted.length, 1)
+  assert.equal(stickied, 1)
+  assert.equal(posted[0]?.postData, undefined, 'no puzzle, so always today')
+  assert.equal(first.navigateTo, second.navigateTo)
+  assert.match(second.showToast.text, /already up/)
 })
