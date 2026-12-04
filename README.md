@@ -6,22 +6,22 @@ Built with [Devvit Web](https://developers.reddit.com/) and [three.js](https://t
 
 ## Screenshots
 
-![Today's aspen with the hint on: the one branch outside the outline glows blue](docs/images/game.png)
+![Today's aspen with the hint on: the one branch outside the outline glows blue](https://raw.githubusercontent.com/Fatumayattani/prune/main/docs/images/game.png)
 
 <p>
   <img
-    src="docs/images/how-to-play.png"
+    src="https://raw.githubusercontent.com/Fatumayattani/prune/main/docs/images/how-to-play.png"
     width="260"
     alt="The how to prune card shown on the first visit"
   >
   <img
-    src="docs/images/grove-and-vote.png"
+    src="https://raw.githubusercontent.com/Fatumayattani/prune/main/docs/images/grove-and-vote.png"
     width="260"
     alt="Result card with the leaderboard, today's grove and the vote on tomorrow's outline"
   >
 </p>
 
-![The post preview in the feed: the day's tree, its outline and your score](docs/images/post-preview.png)
+![The post preview in the feed: the day's tree, its outline and your score](https://raw.githubusercontent.com/Fatumayattani/prune/main/docs/images/post-preview.png)
 
 The leaderboard and grove here use sample players from a local test.
 
